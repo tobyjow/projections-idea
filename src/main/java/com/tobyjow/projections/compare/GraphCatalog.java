@@ -1,22 +1,23 @@
-package com.tobyjow.projections;
+package com.tobyjow.projections.compare;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.intellij.openapi.progress.ProgressIndicator;
-
+import com.tobyjow.projections.cli.ProcessRunner;
+import com.tobyjow.projections.i18n.ProjectionMessages;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 
-final class GraphCatalog {
-    record Entry(String id, String title, String renderer, boolean requiresTrust) {}
+public final class GraphCatalog {
+    public record Entry(String id, String title, String renderer, boolean requiresTrust) {}
 
     private GraphCatalog() {}
 
-    static List<Entry> discover(Path root, Path log, ProgressIndicator indicator) throws Exception {
-        ProjectionCli.run(root, List.of(ProjectionCli.bundledBinary().toString(), "list", "--json"), log, indicator);
+    static List<Entry> discover(Path cli, Path root, Path log, ProgressIndicator indicator) throws Exception {
+        ProcessRunner.run(root, List.of(cli.toString(), "list", "--json"), log, indicator);
         JsonObject catalog = JsonParser.parseString(Files.readString(log)).getAsJsonObject();
         var entries = new LinkedHashMap<String, Entry>();
         for (String bucket : List.of("projections", "builtIns")) {

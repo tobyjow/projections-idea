@@ -1,4 +1,4 @@
-package com.tobyjow.projections;
+package com.tobyjow.projections.compare;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -6,7 +6,7 @@ import com.intellij.openapi.progress.ProgressIndicator;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.util.JavacTask;
-
+import com.tobyjow.projections.git.GitSources;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -55,7 +55,7 @@ final class JavaGraph {
     }
 
     private static List<String> trackedSources(Path root, Path output, ProgressIndicator indicator) throws Exception {
-        ProjectionCli.run(root, List.of("/usr/bin/git", "ls-files", "-z", "--cached", "--others",
+        GitSources.run(root, List.of("ls-files", "-z", "--cached", "--others",
                 "--exclude-standard", "--", "*.java"), output, indicator);
         return java.util.Arrays.stream(Files.readString(output).split("\\x00")).filter(v -> !v.isEmpty()).toList();
     }
@@ -64,7 +64,7 @@ final class JavaGraph {
         Path log = directory.resolve("cli.log");
         var sources = new ArrayList<JavaFileObject>();
         long bytes = 0;
-        if (revision.equals(GitSources.WORKING_TREE)) {
+        if (revision.equals(RevisionRange.WORKING_TREE)) {
             Path realRoot = root.toRealPath();
             for (String name : new TreeSet<>(trackedSources(root, log, indicator))) {
                 indicator.checkCanceled();
@@ -80,10 +80,10 @@ final class JavaGraph {
             }
         } else {
             String commit = GitSources.revision(root, revision, log, indicator);
-            ProjectionCli.run(root, List.of("/usr/bin/git", "ls-tree", "-r", "-z", "--name-only", commit), log, indicator);
+            GitSources.run(root, List.of("ls-tree", "-r", "-z", "--name-only", commit), log, indicator);
             if (java.util.Arrays.stream(Files.readString(log).split("\\x00")).anyMatch(JavaGraph::included)) {
                 Path archive = directory.resolve("java-sources.zip");
-                ProjectionCli.run(root, List.of("/usr/bin/git", "archive", "--format=zip",
+                GitSources.run(root, List.of("archive", "--format=zip",
                         "--output=" + archive, commit, "--", "*.java"), log, indicator);
                 try (var stream = new ZipInputStream(Files.newInputStream(archive))) {
                     for (var entry = stream.getNextEntry(); entry != null; entry = stream.getNextEntry()) {

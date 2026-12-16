@@ -1,6 +1,6 @@
 # Projections for IntelliJ IDEA
 
-An unofficial IntelliJ IDEA plugin powered by the MIT-licensed Projections engine from GitHub Next. The preview targets IDEA 2026.3 on Apple Silicon. It bundles upstream CLI 0.7.0 and uses the CLI's interactive HTML renderer. No GitHub account, network service or AI key is required for the core workflow. A project build may still need its own dependencies.
+An unofficial IntelliJ IDEA plugin powered by the MIT-licensed Projections engine from GitHub Next. The preview targets IntelliJ IDEA 2026.3 on macOS, Windows, and Linux. It bundles upstream CLI 0.7.0 and uses the CLI's interactive HTML renderer. No GitHub account, network service or AI key is required for the core workflow. A project build may still need its own dependencies.
 
 ## Use it
 
@@ -12,8 +12,35 @@ An unofficial IntelliJ IDEA plugin powered by the MIT-licensed Projections engin
 
 ## Build and install
 
-Use JDK 25 and IntelliJ IDEA 2026.3. Run `scripts/fetch-cli.sh` once to download and verify the pinned Mac ARM CLI, then run `./gradlew buildPlugin`. If IDEA lives elsewhere, pass `-PideaPath=/path/to/IntelliJ IDEA.app`.
+Install Git and open a local Git project. Download or build the ZIP for the OS and CPU of the machine running IDEA. Open **Settings → Plugins → Install Plugin from Disk…** and select it.
 
-Install the ZIP from `build/distributions/` via **Settings → Plugins → Install Plugin from Disk…**. Uninstall preview 0.1.0 first: 0.2.0 and later use plugin ID `com.tobyjow.idea.plugin.projections` and is a separate plugin to IDEA. The plugin finds the CLI inside its own directory and does not change PATH. The upstream license is included with the binary.
+| Platform | Desktop build matrix | Other build targets |
+| --- | --- | --- |
+| macOS | Apple Silicon (`darwin-arm64`) | Intel (`darwin-amd64`) |
+| Windows | x64 (`windows-amd64`) | ARM64 (`windows-arm64`) |
+| Linux | x64 (`linux-amd64`) | ARM64 (`linux-arm64`) |
 
-The first slice compares local Git revisions. Git Log shortcuts, source navigation and other operating systems are not part of this ZIP.
+Each ZIP includes only its platform's CLI. No runtime download or global PATH change is needed. If Git is not on PATH or in a standard install location, set `-Dprojections.git.path=/absolute/path/to/git` in IDEA's custom VM options. Use an absolute path to `git.exe` on Windows. Spring and other runtime extractors may need their own toolchains and still require explicit approval. Windows Spring extraction is experimental with CLI 0.7.0: the upstream Windows launcher expects `mvnw.cmd` for Maven and does not recognize the standard `gradlew.bat`.
+
+For source builds, use JDK 25 and Python 3.11 or newer:
+
+```sh
+python3 scripts/fetch-cli.py
+./gradlew buildPlugin verifyPluginStructure verifyDesktopPlatform
+```
+
+On Windows, use `py -3 scripts/fetch-cli.py` and `gradlew.bat buildPlugin verifyPluginStructure verifyDesktopPlatform`. Gradle uses IDEA 2026.3.1 by default. Pass `-PideaPath=/path/to/IDEA` to compile against a local copy instead. To build for a different desktop target, give the same target to `fetch-cli.py --target` and `gradlew -PtargetPlatform=`; run its CLI smoke test on the matching OS and CPU.
+
+Install the resulting `build/distributions/projections-idea-<version>-<target>.zip`. The binary and its license are SHA-256 pinned to [upstream CLI 0.7.0](https://github.com/githubnext/projections/releases/tag/v0.7.0). Pass `--verify-attestation` when fetching to also verify GitHub's build attestation. ZIP structure and native CLI checks run in the desktop build matrix. Windows/macOS interactive IDEA behavior is not covered by the ZIP smoke test.
+
+Uninstall preview 0.1.0 before upgrading from it. Versions 0.2.0 and later use the stable plugin ID `com.tobyjow.idea.plugin.projections`.
+
+## Source layout
+
+- `ui`: IDEA tool window, commit chooser and embedded viewer.
+- `compare`: revision ranges, comparison orchestration, extractors and graph documents.
+- `git`: Git history and repository reads.
+- `cli`: desktop detection, command execution and bundled engine lookup.
+- `i18n`: resource bundle shared by the UI and comparison messages.
+
+The UI submits comparison requests; the Git and CLI adapters do not depend on the UI.

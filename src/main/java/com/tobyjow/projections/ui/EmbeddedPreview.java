@@ -1,13 +1,12 @@
-package com.tobyjow.projections;
+package com.tobyjow.projections.ui;
 
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.ui.jcef.JBCefApp;
 import com.intellij.ui.jcef.JBCefBrowser;
-
-import javax.swing.JComponent;
 import java.nio.file.Path;
 import java.util.function.Consumer;
+import javax.swing.JComponent;
 
 final class EmbeddedPreview {
     private EmbeddedPreview() {}

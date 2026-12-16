@@ -1,7 +1,9 @@
-package com.tobyjow.projections;
+package com.tobyjow.projections.compare;
 
-record RevisionRange(String before, String after) {
-    RevisionRange {
+public record RevisionRange(String before, String after) {
+    public static final String WORKING_TREE = "working-tree";
+
+    public RevisionRange {
         validate(before);
         validate(after);
     }
@@ -12,5 +14,5 @@ record RevisionRange(String before, String after) {
         }
     }
 
-    boolean includesWorkingTree() { return GitSources.WORKING_TREE.equals(after); }
+    boolean includesWorkingTree() { return WORKING_TREE.equals(after); }
 }

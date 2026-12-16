@@ -1,18 +1,19 @@
-package com.tobyjow.projections;
+package com.tobyjow.projections.compare;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.intellij.openapi.progress.ProgressIndicator;
-import org.w3c.dom.Element;
-import org.w3c.dom.Node;
-import org.xml.sax.InputSource;
-
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
+import com.tobyjow.projections.git.GitSources;
+import com.tobyjow.projections.i18n.ProjectionMessages;
 import java.io.IOException;
 import java.io.StringReader;
 import java.nio.file.Path;
 import java.util.TreeMap;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.xml.sax.InputSource;
 
 final class MavenGraph {
     private MavenGraph() {}

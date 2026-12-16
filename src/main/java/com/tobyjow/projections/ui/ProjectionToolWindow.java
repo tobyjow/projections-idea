@@ -1,19 +1,15 @@
-package com.tobyjow.projections;
-
-import static com.tobyjow.projections.ProjectionMessages.text;
+package com.tobyjow.projections.ui;
 
 import com.intellij.ide.BrowserUtil;
-import com.intellij.ide.ui.LafManagerListener;
-import com.intellij.openapi.application.ApplicationManager;
-import com.tobyjow.projections.Comparison.Engine;
-import com.tobyjow.projections.Comparison.Target;
-import com.intellij.openapi.roots.ProjectRootManager;
 import com.intellij.ide.impl.TrustedProjects;
+import com.intellij.ide.ui.LafManagerListener;
 import com.intellij.openapi.Disposable;
+import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.roots.ProjectRootManager;
 import com.intellij.openapi.ui.ComboBox;
 import com.intellij.openapi.ui.Messages;
 import com.intellij.openapi.wm.ToolWindow;
@@ -24,9 +20,14 @@ import com.intellij.ui.components.JBList;
 import com.intellij.ui.components.JBScrollPane;
 import com.intellij.ui.content.ContentFactory;
 import com.intellij.util.ui.JBUI;
-import org.jetbrains.annotations.NotNull;
-
-import javax.swing.*;
+import com.tobyjow.projections.compare.Comparison.Engine;
+import com.tobyjow.projections.compare.Comparison.Target;
+import com.tobyjow.projections.compare.Comparison;
+import com.tobyjow.projections.compare.GraphCatalog;
+import com.tobyjow.projections.compare.ProjectionWorkflow;
+import com.tobyjow.projections.compare.RevisionRange;
+import com.tobyjow.projections.git.Revision;
+import com.tobyjow.projections.i18n.ProjectionMessages;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.io.IOException;
@@ -34,6 +35,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Consumer;
+import javax.swing.*;
+import org.jetbrains.annotations.NotNull;
+import static com.tobyjow.projections.i18n.ProjectionMessages.text;
 
 public final class ProjectionToolWindow implements ToolWindowFactory {
     @Override
@@ -66,7 +70,7 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
         private final Timer rangeTimer = new Timer(240, event -> compare());
         private final java.util.LinkedHashMap<Comparison, Path> previews =
                 new java.util.LinkedHashMap<>(8, 0.75f, true);
-        private static final Revision WORKTREE = new Revision(GitSources.WORKING_TREE, text("working.tree"));
+        private static final Revision WORKTREE = new Revision(RevisionRange.WORKING_TREE, text("working.tree"));
         private final JButton refresh = new JButton(com.intellij.icons.AllIcons.Actions.Refresh);
         private final JButton browser = new JButton("↗");
         private boolean hasJava;

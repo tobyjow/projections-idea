@@ -1,5 +1,7 @@
-package com.tobyjow.projections;
+package com.tobyjow.projections.ui;
 
+import com.tobyjow.projections.compare.GraphCatalog;
+import com.tobyjow.projections.i18n.ProjectionMessages;
 import java.util.Locale;
 
 enum GalleryType {

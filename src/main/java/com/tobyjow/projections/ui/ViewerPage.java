@@ -1,11 +1,9 @@
-package com.tobyjow.projections;
+package com.tobyjow.projections.ui;
 
 import com.google.gson.Gson;
 import com.intellij.openapi.editor.colors.EditorColorsManager;
 import com.intellij.openapi.vcs.FileStatus;
 import com.intellij.ui.JBColor;
-
-import javax.swing.UIManager;
 import java.awt.Color;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +15,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.swing.UIManager;
 
 final class ViewerPage {
     private static final Gson JSON = new Gson();

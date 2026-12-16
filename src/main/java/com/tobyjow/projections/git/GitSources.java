@@ -1,7 +1,8 @@
-package com.tobyjow.projections;
+package com.tobyjow.projections.git;
 
 import com.intellij.openapi.progress.ProgressIndicator;
-
+import com.tobyjow.projections.cli.DesktopPlatform;
+import com.tobyjow.projections.cli.ProcessRunner;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -9,14 +10,25 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
-final class GitSources {
-    static final String WORKING_TREE = "working-tree";
-
+public final class GitSources {
     private GitSources() {}
 
-    static List<Revision> history(Path root, Path log, ProgressIndicator indicator)
+    public static void run(Path root, List<String> args, Path output, ProgressIndicator indicator)
             throws IOException, InterruptedException {
-        ProjectionCli.run(root, List.of("/usr/bin/git", "log", "-n", "2000",
+        run(root, args, output, indicator, java.util.Map.of());
+    }
+
+    public static void run(Path root, List<String> args, Path output, ProgressIndicator indicator,
+                           java.util.Map<String, String> environment) throws IOException, InterruptedException {
+        var command = new java.util.ArrayList<String>(args.size() + 1);
+        command.add(DesktopPlatform.current().git().toString());
+        command.addAll(args);
+        ProcessRunner.run(root, command, output, indicator, environment);
+    }
+
+    public static List<Revision> history(Path root, Path log, ProgressIndicator indicator)
+            throws IOException, InterruptedException {
+        run(root, List.of("log", "-n", "2000",
                 "--format=%H%x00%h%x00%s", "-z", "--"), log, indicator);
         return parseHistory(Files.readString(log));
     }
@@ -31,21 +43,21 @@ final class GitSources {
         return List.copyOf(items);
     }
 
-    static boolean hasPathHistory(Path root, String file, Path log, ProgressIndicator indicator)
+    public static boolean hasPathHistory(Path root, String file, Path log, ProgressIndicator indicator)
             throws IOException, InterruptedException {
-        ProjectionCli.run(root, List.of("/usr/bin/git", "log", "--full-history", "-1", "--format=%H", "--", file), log, indicator);
+        run(root, List.of("log", "--full-history", "-1", "--format=%H", "--", file), log, indicator);
         return Files.size(log) > 0;
     }
 
-    static Optional<String> blob(Path root, String revision, String file, Path output,
+    public static Optional<String> blob(Path root, String revision, String file, Path output,
                                            ProgressIndicator indicator) throws IOException, InterruptedException {
-        ProjectionCli.run(root, List.of("/usr/bin/git", "ls-tree", "-z", revision, "--", file), output, indicator);
+        run(root, List.of("ls-tree", "-z", revision, "--", file), output, indicator);
         if (Files.size(output) == 0) return Optional.empty();
-        ProjectionCli.run(root, List.of("/usr/bin/git", "cat-file", "blob", revision + ":" + file), output, indicator);
+        run(root, List.of("cat-file", "blob", revision + ":" + file), output, indicator);
         return Optional.of(readText(output));
     }
 
-    static Optional<String> workingBlob(Path root, String relative) throws IOException {
+    public static Optional<String> workingBlob(Path root, String relative) throws IOException {
         if (Files.notExists(root.resolve(relative), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             return Optional.empty();
         }
@@ -75,9 +87,9 @@ final class GitSources {
         }
     }
 
-    static String revision(Path root, String name, Path output, ProgressIndicator indicator)
+    public static String revision(Path root, String name, Path output, ProgressIndicator indicator)
             throws IOException, InterruptedException {
-        ProjectionCli.run(root, List.of("/usr/bin/git", "rev-parse", "--verify", "--end-of-options",
+        run(root, List.of("rev-parse", "--verify", "--end-of-options",
                 name + "^{commit}"), output, indicator);
         String hash = Files.readString(output).strip();
         if (!hash.matches("[0-9a-f]{40}|[0-9a-f]{64}")) throw new IOException("Git did not return a commit ID.");
