@@ -10,7 +10,7 @@
         <p>非官方插件，由 Toby Jow 独立开发。打开本地 Git 项目，在 Projections 工具窗口中比较两个提交的代码结构。</p>
     ]]></description>
     <change-notes><![CDATA[
-        <p>First Marketplace release. Compare Git revisions with Java package and Maven dependency graphs, searchable commit pickers, and four graph comparison modes. Includes a universal desktop installer and English and Simplified Chinese UI.</p>
+        <p>Replaced deprecated and internal IntelliJ Platform API calls for project trust, localization, and CLI setup. Spring extraction continues to require a trusted project and explicit approval.</p>
     ]]></change-notes>
     <depends>com.intellij.modules.platform</depends>
     <depends optional="true" config-file="projections-jcef.xml">com.intellij.modules.jcef</depends>

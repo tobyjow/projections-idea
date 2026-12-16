@@ -1,7 +1,7 @@
 package com.tobyjow.projections.ui;
 
 import com.intellij.ide.BrowserUtil;
-import com.intellij.ide.impl.TrustedProjects;
+import com.intellij.ide.trustedProjects.TrustedProjects;
 import com.intellij.ide.ui.LafManagerListener;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
@@ -461,7 +461,7 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
 
         private void addSpringView() {
             if (root == null || busy) return;
-            if (!TrustedProjects.isTrusted(project)) {
+            if (!TrustedProjects.isProjectTrusted(project)) {
                 status.setText(text("status.trust.add"));
                 return;
             }
@@ -636,7 +636,7 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
                         done.accept(result);
                     } else if (approvalCandidate != null && !approvalCandidate.trusted()
                             && error.contains("Explicit --trust is required")
-                            && TrustedProjects.isTrusted(project)) {
+                            && TrustedProjects.isProjectTrusted(project)) {
                         message(text("status.trust"));
                         if (Messages.showYesNoDialog(project,
                                 text("dialog.trust.body"),

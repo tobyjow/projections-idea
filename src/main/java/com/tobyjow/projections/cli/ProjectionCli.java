@@ -1,7 +1,5 @@
 package com.tobyjow.projections.cli;
 
-import com.intellij.ide.plugins.PluginManagerCore;
-import com.intellij.openapi.extensions.PluginId;
 import com.intellij.openapi.application.PathManager;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.progress.ProcessCanceledException;
@@ -131,8 +129,8 @@ public final class ProjectionCli {
     }
 
     private static Path approvedPath(Path cache, String target) {
-        var plugin = PluginManagerCore.getPlugin(PluginId.getId("com.tobyjow.idea.plugin.projections"));
-        String version = plugin == null ? "dev" : plugin.getVersion().replaceAll("[^A-Za-z0-9._-]", "_");
+        String version = java.util.ResourceBundle.getBundle("projection-build").getString("version")
+                .replaceAll("[^A-Za-z0-9._-]", "_");
         return cache.resolve("approved").resolve("viewer-" + version).resolve(target + ".txt");
     }
 
@@ -141,11 +139,12 @@ public final class ProjectionCli {
         var env = new HashMap<String, String>();
         String path = DesktopPlatform.environment(System.getenv(), "PATH");
         if (!platform.windows() && platform.findInPath(path, "mvn") == null) {
-            var maven = PluginManagerCore.getPlugin(PluginId.getId("org.jetbrains.idea.maven"));
-            if (maven != null) {
-                var bin = maven.getPluginPath().resolve("lib/maven3/bin");
+            Path bundledPlugins = PathManager.getBundledPluginsDir();
+            for (String folder : new String[]{"maven-plugin", "maven"}) {
+                Path bin = bundledPlugins.resolve(folder).resolve("lib/maven3/bin");
                 if (platform.executableFile(bin.resolve("mvn"))) {
                     env.put("PATH", path.isEmpty() ? bin.toString() : bin + File.pathSeparator + path);
+                    break;
                 }
             }
         }

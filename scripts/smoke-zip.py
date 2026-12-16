@@ -75,6 +75,10 @@ def verify_archive(archive):
                             "Registered tool window class is missing")
                     require(archive.name == f"projections-idea-{descriptor.findtext('version')}.zip",
                             "Universal ZIP name does not match plugin descriptor version")
+                    build_version = "projection-build.properties"
+                    require(build_version in jar.namelist(), "Plugin build version resource is missing")
+                    require(jar.read(build_version).decode("ascii").strip() == f"version={descriptor.findtext('version')}",
+                            "CLI cache namespace version does not match plugin descriptor version")
                     require(LICENSE in jar.namelist() and jar.getinfo(LICENSE).file_size > 0,
                             "Pinned CLI license is missing or empty")
                     manifests.append(dict(

@@ -6,7 +6,7 @@ import java.util.Locale;
 public final class ProjectionMessages extends DynamicBundle {
     private static final ProjectionMessages BUNDLE = new ProjectionMessages();
 
-    private ProjectionMessages() { super("messages.ProjectionsBundle"); }
+    private ProjectionMessages() { super(ProjectionMessages.class, "messages.ProjectionsBundle"); }
 
     public static String text(String key, Object... arguments) { return BUNDLE.getMessage(key, arguments); }
 

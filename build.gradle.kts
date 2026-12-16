@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "com.tobyjow"
-version = "1.0.0"
+version = "1.0.1"
 
 repositories {
     mavenCentral()
@@ -31,6 +31,12 @@ intellijPlatform {
             untilBuild = "263.*"
         }
     }
+}
+
+tasks.processResources {
+    val pluginVersion = project.version.toString()
+    inputs.property("pluginVersion", pluginVersion)
+    filesMatching("projection-build.properties") { expand("pluginVersion" to pluginVersion) }
 }
 
 tasks.buildPlugin {
