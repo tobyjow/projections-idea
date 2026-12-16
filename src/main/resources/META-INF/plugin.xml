@@ -1,0 +1,14 @@
+<idea-plugin>
+    <id>com.tobyjow.idea.plugin.projections</id>
+    <name>Projections</name>
+    <vendor>Toby Jow</vendor>
+    <description><![CDATA[
+        Compare repository structure in IntelliJ IDEA using the open-source GitHub Next Projections engine.
+        This plugin is not affiliated with GitHub. Preview for Apple Silicon.
+    ]]></description>
+    <depends>com.intellij.modules.platform</depends>
+    <depends optional="true" config-file="projections-jcef.xml">com.intellij.modules.jcef</depends>
+    <extensions defaultExtensionNs="com.intellij">
+        <toolWindow id="Projections" anchor="bottom" icon="/icons/projections.svg" factoryClass="com.tobyjow.projections.ProjectionToolWindow"/>
+    </extensions>
+</idea-plugin>
