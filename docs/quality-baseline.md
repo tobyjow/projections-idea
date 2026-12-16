@@ -25,6 +25,18 @@ The HTML stage uses the actual packaged Linux CLI. No IDE paint, CLI download, c
 
 A separate 12-run native CLI microbenchmark (already-loaded, two-node comparison) took 165 ms p50 without HTML versus 421 ms with HTML. The export was ~4.14 MB. The isolated experiment `python3 scripts/benchmark-viewer-shell.py /path/to/pinned-linux-cli` measured the warmed shell prototype at 309 ms versus 559 ms for full HTML (1.81×). It verified exact decoded document/provenance, unchanged renderer assets, and a new matching CSP nonce. Template initialization and JCEF are excluded. This is not in the plugin: live interaction, theme/localization, browser fallback and the Maven renderer need parity tests before adoption.
 
+The expanded experiment ran 12 interleaved samples per arm, separately for Java (504 → 253 ms p50) and Maven with an empty POM side (466 → 218 ms p50). Both preserve the exact graph, provenance, renderer assets, and all shell bytes except the document and the fresh CSP nonce. Eight guarded mismatches were rejected, and a renderer-mismatch fallback matched the official JSON. These timings exclude template seeding.
+
+To repeat the stand-alone file-browser comparison:
+
+```bash
+python3 scripts/benchmark-viewer-shell.py /path/to/pinned-linux-cli --artifacts build/viewer-shell-browser-fixtures
+./gradlew prepareViewerBrowserFixtures
+python3 scripts/verify-viewer-browser.py build/viewer-shell-browser-fixtures
+```
+
+Use an unused artifact directory, install Playwright and its Chromium, or pass `--chromium /path/to/chromium`. Chromium 151 passed raw English and the actual host adapter's dark/Simplified Chinese variants for both renderers. The graph rendered and the Diff, Side by side, Animated and Swipe modes activated; Java Changes/All, filter input and settings were verified. No browser errors or external network requests occurred. This verifies loading via `file://`, including the theme inside the renderer frame. It does not verify IDEA/JCEF, CLI compatibility on another platform, or responsiveness in the embedded tool window. Shell reuse remains off the production path.
+
 ## Startup
 
 The tool window now populates the two commit pickers with Git-only metadata before starting CLI download and catalog discovery. During discovery the pickers can change, but comparison and refresh are still serialized. When discovery finishes, the first automatic comparison reads the current range, not the range chosen before discovery. On error or cancellation Git choices remain populated and refresh can retry. A headless test exercises the actual Git-only entry point with no IDEA application/CLI initialization; live picker responsiveness still needs a real IDE run.
@@ -37,6 +49,7 @@ The tool window now populates the two commit pickers with Git-only metadata befo
 | A POM introduced, removed, or retained only in reachable side history is still comparable. Missing one side is not invalid XML; missing both is an error. | `verifyMavenHistory`: 24 generated edits on real Git, UTF-8 subjects, working-tree vs committed equivalence, merge and bad XML cases. Mutating either full-history traversal or one-sided absence handling makes it fail. |
 | Release metadata must describe a newer compatible patch, the exact platform asset, official download URL and SHA-256. Failed downloads or probes must not activate a release. | `verifyCliDownload`: release metadata cases for all six targets and bounded, sequential installer/cache traces; see [bounds](cli-update-properties.md). |
 | Refresh and revision change must not leave an old comparison actionable; the generated package must retain the supported IDEA flow. | Existing `scripts/smoke-idea.sh` real-IDE scenario; cloud IDEA launch was blocked by sandboxed Unix sockets, so GUI behavior was not revalidated. |
+| An in-flight result predating an update is never published; a changed working-tree CLI definition is never served by the plugin preview cache. | `verifyPreviewCache`: 32,768 bounded traces, 1,000 fixed-seed longer traces, LRU eviction and 24 caching-policy combinations. Real CLI ZIP smoke mutates a definition without moving either commit and checks the output changes. |
 | Matching graph changes should render with the existing architecture viewer. | Real native CLI renders ran in both Java benchmark fixtures; this confirms HTML output, not browser interaction or full platform support. |
 
 ### Commit-search prefix proof
@@ -45,8 +58,14 @@ Let `N(q)` be the trimmed, locale-independent lowercase query, and let a revisio
 
 The proof is about **normalized** text, not raw text: case conversion can change preceding characters, so raw prefix checks would not justify reuse. The model test exhaustively checks a finite alphabet in addition to the generated differential tests, including non-ASCII cases in the latter.
 
+### Preview ownership and publication
+
+Window jobs are serialized on the EDT; only the CLI updater can invalidate the cache independently of an in-flight comparison. A render records the cache epoch at dispatch. Invalidation increments the epoch before clearing entries, so an older completion cannot be stored or displayed. It releases its output and asks for a fresh comparison. An already visible artifact survives an update until the user switches away, so it is not deleted while visible. Every render owns a unique directory; the only shared references are display and cache pointing at the same file. Release deletes a file only when the cache has no reference; invalidation and eviction release entries no longer referenced. The trace model checks these paths under its serialized-event assumptions, including late success after disposal; it is not a proof about arbitrary thread scheduling or disk errors.
+
+The original CLI cache key omitted the mutable working-tree definition. Changing just the definition title while keeping both commit IDs fixed changes the documented comparison output. The plugin now caches committed Java/Maven views only. Removing the epoch guard or reverting CLI cache eligibility causes the model test to fail in isolated mutation checks.
+
 ## Remaining work
 
 - Measure time to interactive picker, cold downloaded/cached CLI, first visible graph and cached graph reopen in a real IDEA session. Then profile the native renderer and measure how much repeated work can be avoided without changing the comparison.
 - Audit production Java separately from tests, generated resources and third-party code. Baseline: 2,287 tracked production Java lines. This pass centralizes graph serialization and drops an unused result wrapper; the new index and metadata checks add code. No claim of a net halving. Verify black-box equivalence before larger deletions.
-- Inventory regressions from pre-Git docs and conversation as well as repository commits. Still to cover as generated properties: asynchronous UI invalidation and cancellation; project-code trust gating and Maven toolchain discovery; viewer theme/language/interaction; and packaging/IDE entry points on Windows and macOS. Treat concurrency and filesystem failure bounds separately from sequential checks.
+- Inventory regressions from pre-Git docs and conversation as well as repository commits. Still to cover in the actual IDE: asynchronous UI callback scheduling and cancellation; project-code trust gating and Maven toolchain discovery; viewer theme/language/interaction; and packaging/IDE entry points on Windows and macOS. Treat concurrency and filesystem failure bounds separately from sequential checks.

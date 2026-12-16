@@ -40,34 +40,33 @@ tasks.buildPlugin {
 // These checks are JavaExec entry points; no JUnit engine discovers them.
 tasks.test { failOnNoDiscoveredTests = false }
 
-val verifyDesktopPlatform = tasks.register<JavaExec>("verifyDesktopPlatform") {
-    classpath = sourceSets.test.get().runtimeClasspath
-    mainClass.set("com.tobyjow.projections.cli.DesktopPlatformTest")
+fun registerCheck(name: String, main: String, configure: JavaExec.() -> Unit = {}) {
+    val task = tasks.register<JavaExec>(name) {
+        classpath = sourceSets.test.get().runtimeClasspath + sourceSets.main.get().compileClasspath
+        mainClass.set("com.tobyjow.projections.$main")
+        configure()
+    }
+    tasks.check { dependsOn(task) }
 }
-tasks.check { dependsOn(verifyDesktopPlatform) }
 
-val verifyCliDownload = tasks.register<JavaExec>("verifyCliDownload") {
-    classpath = sourceSets.test.get().runtimeClasspath + sourceSets.main.get().compileClasspath
-    mainClass.set("com.tobyjow.projections.cli.CliDownloadTest")
+registerCheck("verifyDesktopPlatform", "cli.DesktopPlatformTest")
+registerCheck("verifyCliDownload", "cli.CliDownloadTest") {
     if (providers.gradleProperty("onlineCliSmoke").orNull == "true") {
         args(layout.buildDirectory.dir("online-cli-smoke").get().asFile.absolutePath)
     }
 }
-tasks.check { dependsOn(verifyCliDownload) }
-
-val verifyCommitSearch = tasks.register<JavaExec>("verifyCommitSearch") {
-    classpath = sourceSets.test.get().runtimeClasspath
-    mainClass.set("com.tobyjow.projections.ui.CommitSearchProperties")
-}
-tasks.check { dependsOn(verifyCommitSearch) }
-
-val verifyMavenHistory = tasks.register<JavaExec>("verifyMavenHistory") {
-    classpath = sourceSets.test.get().runtimeClasspath + sourceSets.main.get().compileClasspath
-    mainClass.set("com.tobyjow.projections.compare.MavenHistoryProperties")
-}
-tasks.check { dependsOn(verifyMavenHistory) }
+registerCheck("verifyCommitSearch", "ui.CommitSearchProperties")
+registerCheck("verifyMavenHistory", "compare.MavenHistoryProperties")
+registerCheck("verifyPreviewCache", "ui.PreviewCacheProperties")
 
 tasks.register<JavaExec>("benchmarkCommitSearch") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("com.tobyjow.projections.ui.CommitSearchBenchmark")
+}
+
+tasks.register<JavaExec>("prepareViewerBrowserFixtures") {
+    classpath = sourceSets.test.get().runtimeClasspath + sourceSets.main.get().compileClasspath
+    mainClass.set("com.tobyjow.projections.ui.ViewerBrowserFixtures")
+    args(providers.gradleProperty("viewerFixtures")
+        .orElse(layout.buildDirectory.dir("viewer-shell-browser-fixtures").get().asFile.absolutePath).get())
 }

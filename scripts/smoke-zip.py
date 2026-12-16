@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import json
 import os
 import platform
 import re
@@ -133,6 +134,18 @@ def smoke_download(manifest, cache):
                 f"Pipeline comparison did not report the added job and dependency:\n{result}")
         require(html.is_file() and html.stat().st_size > 0, "Comparison HTML was not produced")
 
+        # The same commit pair is not a complete cache key for an upstream CLI comparison.
+        definition, = repo.rglob("projection.json")
+        config = json.loads(definition.read_text(encoding="utf-8"))
+        config["title"] = "Edited without committing the definition"
+        definition.write_text(json.dumps(config), encoding="utf-8")
+        document = work / "edited-definition.json"
+        run(repo, env, cli, "compare", "-p", "pipeline", "--definition-revision", "working-tree",
+            "--output", document, "--", "HEAD~1..HEAD")
+        updated = json.loads(document.read_text(encoding="utf-8"))
+        require(updated["before"]["projection"]["title"] == config["title"],
+                "The unchanged commit pair did not pick up the working-tree definition")
+
         run(repo, env, cli, "init", "spring-beans", "--extractor", "spring-di", "--no-skill")
         denied = run(repo, env, cli, "compare", "-p", "spring-beans", "--definition-revision", "working-tree",
                      "--", "HEAD~1..HEAD", check=False)
@@ -147,7 +160,7 @@ def main():
     manifest = verify_archive(args.archive)
     if args.cli_cache is not None:
         smoke_download(manifest, args.cli_cache)
-        print("PASS: downloaded CLI matches the ZIP pin, rendered a pipeline diff, and enforced Spring trust")
+        print("PASS: downloaded CLI matches the ZIP pin, rendered a pipeline diff, applied an uncommitted definition, and enforced Spring trust")
 
 
 if __name__ == "__main__":

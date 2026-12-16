@@ -12,7 +12,8 @@ public record Comparison(Target target, RevisionRange range, boolean trusted) {
     }
 
     public boolean cacheable() {
-        return target.automatic() && !trusted && !range.includesWorkingTree();
+        // The CLI reads projection definitions from the working tree even for two commits.
+        return target.engine() != Engine.CLI && target.automatic() && !trusted && !range.includesWorkingTree();
     }
 
     public Comparison withApproval() { return new Comparison(target, range, true); }

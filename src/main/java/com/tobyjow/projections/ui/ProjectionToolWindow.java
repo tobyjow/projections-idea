@@ -68,8 +68,7 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
         private final JPanel details = new JPanel();
         private final JPanel sidebar = new JPanel(new BorderLayout());
         private final Timer rangeTimer = new Timer(240, event -> compare());
-        private final java.util.LinkedHashMap<Comparison, Path> previews =
-                new java.util.LinkedHashMap<>(8, 0.75f, true);
+        private final PreviewCache previews = new PreviewCache(Panel::deleteDirectory);
         private static final Revision WORKTREE = new Revision(RevisionRange.WORKING_TREE, text("working.tree"));
         private final JButton refresh = new JButton(com.intellij.icons.AllIcons.Actions.Refresh);
         private final JButton browser = new JButton("↗");
@@ -92,7 +91,6 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
         private boolean recheckPending;
         private boolean recheckRunning;
         private volatile ProgressIndicator updater;
-        private long previewGeneration;
         private volatile boolean disposed;
         private volatile ProgressIndicator running;
         private Path current;
@@ -222,7 +220,7 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
                         directory = Files.createTempDirectory("projections-cli-check-");
                         if (ProjectionWorkflow.checkCliUpdate(directory, ViewerPage::compatible, indicator)) {
                             SwingUtilities.invokeLater(() -> {
-                                if (!disposed) invalidateStoredPreviews();
+                                if (!disposed) previews.invalidate(current);
                             });
                         }
                     } catch (IOException ignored) {
@@ -239,14 +237,6 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
                     checkAfterReopen();
                 }
             }.queue();
-        }
-
-        private void invalidateStoredPreviews() {
-            previewGeneration++;
-            for (Path path : previews.values()) {
-                if (!path.equals(current)) deleteDirectory(path.getParent());
-            }
-            previews.clear();
         }
 
         private static void addRangeControl(JPanel row, JComponent control, int position, boolean stretch) {
@@ -365,8 +355,7 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
             rangeTimer.stop();
             if (!initial) {
                 clearPreview();
-                for (Path path : previews.values()) deleteDirectory(path.getParent());
-                previews.clear();
+                previews.invalidate(null);
             }
             recheckPending = true;
             run(text("job.history"), (dir, indicator) -> ProjectionWorkflow.history(root, dir, indicator), history -> {
@@ -513,8 +502,8 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
             }
             try {
                 var selection = new Comparison(view.target(), new RevisionRange(base.id(), head.id()), false);
-                Path saved = reuse && selection.cacheable() ? previews.get(selection) : null;
-                if (saved != null && Files.isRegularFile(saved)) {
+                Path saved = reuse ? previews.lookup(selection, current) : null;
+                if (saved != null) {
                     showPreview(saved);
                     return;
                 }
@@ -538,18 +527,14 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
                 case MAVEN -> text("job.maven");
                 case CLI -> text("job.compare", selection.target().id());
             };
-            long generation = previewGeneration;
+            long generation = previews.epoch();
             run(title, (dir, indicator) -> ProjectionWorkflow.compare(root, selection, dir, javaHome, indicator),
                     file -> showGenerated(selection, file, generation), engine == Engine.CLI ? selection : null);
         }
 
         private void showGenerated(Comparison selection, Path file, long generation) {
-            if (generation == previewGeneration && selection.cacheable()) {
-                Path replaced = previews.put(selection, file);
-                if (replaced != null) deleteDirectory(replaced.getParent());
-                while (previews.size() > 4) deleteDirectory(previews.pollFirstEntry().getValue().getParent());
-            }
-            showPreview(file);
+            if (previews.publish(generation, selection, file)) showPreview(file);
+            else message(text("status.compare"));
         }
 
         private void showPreview(Path file) {
@@ -588,7 +573,7 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
         }
 
         private void clearPreview() {
-            if (current != null && !previews.containsValue(current)) deleteDirectory(current.getParent());
+            previews.release(current);
             current = null;
             browser.setVisible(false);
         }
@@ -695,8 +680,7 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
             ProgressIndicator update = updater;
             if (update != null) update.cancel();
             clearPreview();
-            for (Path path : previews.values()) deleteDirectory(path.getParent());
-            previews.clear();
+            previews.invalidate(null);
         }
 
         private static void deleteDirectory(Path dir) {
