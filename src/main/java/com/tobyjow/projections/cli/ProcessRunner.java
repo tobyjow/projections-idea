@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -20,6 +21,11 @@ public final class ProcessRunner {
 
     public static void run(Path repository, List<String> args, Path log, ProgressIndicator indicator,
                     Map<String, String> env) throws IOException, InterruptedException {
+        run(repository, args, log, indicator, env, Duration.ZERO);
+    }
+
+    public static void run(Path repository, List<String> args, Path log, ProgressIndicator indicator,
+                           Map<String, String> env, Duration timeout) throws IOException, InterruptedException {
         indicator.checkCanceled();
         var builder = new ProcessBuilder(args).directory(repository.toFile())
                 .redirectErrorStream(true).redirectOutput(log.toFile());
@@ -30,7 +36,13 @@ public final class ProcessRunner {
         var process = builder.start();
         try {
             process.getOutputStream().close();
-            while (!process.waitFor(150, TimeUnit.MILLISECONDS)) indicator.checkCanceled();
+            long started = System.nanoTime();
+            while (!process.waitFor(150, TimeUnit.MILLISECONDS)) {
+                indicator.checkCanceled();
+                if (!timeout.isZero() && System.nanoTime() - started >= timeout.toNanos()) {
+                    throw new IOException("The Projections CLI compatibility check timed out.");
+                }
+            }
             indicator.checkCanceled();
             if (process.exitValue() != 0) {
                 throw new IOException(failure(log, process.exitValue()));

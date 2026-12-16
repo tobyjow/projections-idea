@@ -12,7 +12,34 @@ permissions:
 
 jobs:
   build:
-    name: ${{ matrix.target }}
+    name: Build universal ZIP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c # v6.0.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Build and verify plugin
+        run: ./gradlew --no-daemon buildPlugin verifyPluginStructure
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+      - name: Verify the universal ZIP
+        run: python scripts/smoke-zip.py --archive build/distributions/projections-idea-*.zip
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: projections-idea
+          path: build/distributions/projections-idea-*.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  verify:
+    name: Run on ${{ matrix.target }}
+    needs: build
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
@@ -25,8 +52,6 @@ jobs:
             target: windows-amd64
           - runner: macos-15
             target: darwin-arm64
-    env:
-      TARGET_PLATFORM: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -38,23 +63,17 @@ jobs:
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
           python-version: '3.12'
-      - name: Fetch pinned Projections CLI
-        run: python scripts/fetch-cli.py
-        shell: bash
-      - name: Build and verify plugin
-        if: runner.os != 'Windows'
-        run: ./gradlew --no-daemon "-PtargetPlatform=$TARGET_PLATFORM" buildPlugin verifyPluginStructure verifyDesktopPlatform
-        shell: bash
-      - name: Build and verify plugin (Windows)
-        if: runner.os == 'Windows'
-        run: .\gradlew.bat --no-daemon "-PtargetPlatform=$env:TARGET_PLATFORM" buildPlugin verifyPluginStructure verifyDesktopPlatform
-        shell: pwsh
-      - name: Run the CLI extracted from the plugin
-        run: python scripts/smoke-zip.py "$TARGET_PLATFORM"
-        shell: bash
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: projections-idea-${{ matrix.target }}
-          path: build/distributions/*-${{ matrix.target }}.zip
-          if-no-files-found: error
-          compression-level: 0
+          name: projections-idea
+          path: dist
+      - name: Verify platform and download the pinned CLI
+        if: runner.os != 'Windows'
+        run: ./gradlew --no-daemon verifyDesktopPlatform verifyCliDownload -PonlineCliSmoke=true
+      - name: Verify platform and download the pinned CLI (Windows)
+        if: runner.os == 'Windows'
+        run: .\gradlew.bat --no-daemon verifyDesktopPlatform verifyCliDownload -PonlineCliSmoke=true
+        shell: pwsh
+      - name: Verify the shared ZIP and downloaded CLI
+        run: python scripts/smoke-zip.py --archive dist/projections-idea-*.zip --cli-cache build/online-cli-smoke
+        shell: bash

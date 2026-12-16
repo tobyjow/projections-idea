@@ -4,7 +4,7 @@
     <vendor>Toby Jow</vendor>
     <description><![CDATA[
         Compare repository structure in IntelliJ IDEA using the open-source GitHub Next Projections engine.
-        This plugin is not affiliated with GitHub. Select a distribution for your operating system and CPU architecture.
+        This plugin is not affiliated with GitHub. One installer for macOS, Windows and Linux. The first use fetches the verified CLI for this machine.
     ]]></description>
     <depends>com.intellij.modules.platform</depends>
     <depends optional="true" config-file="projections-jcef.xml">com.intellij.modules.jcef</depends>

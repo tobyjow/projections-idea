@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch the pinned native Projections CLI for plugin builds."""
+"""Fetch the pinned native Projections CLI for offline staging and diagnostics."""
 
 import argparse
 import hashlib
@@ -13,17 +13,11 @@ import tempfile
 from urllib.request import Request, urlopen
 
 REPO = "githubnext/projections"
-TAG = "v0.7.0"
+MANIFEST = Path(__file__).resolve().parents[1] / "src" / "main" / "resources" / "projection-cli.properties"
+PINS = dict(line.split("=", 1) for line in MANIFEST.read_text(encoding="ascii").splitlines())
+TAG = "v" + PINS.pop("version")
 RELEASE = f"https://github.com/{REPO}/releases/download/{TAG}"
-# Digests from https://github.com/githubnext/projections/releases/expanded_assets/v0.7.0
-SHA256 = {
-    "darwin-amd64": "e4bb713626b044b3e4536b3adf6d32132d25e87c0eb7063a2387ee172f5bae0c",
-    "darwin-arm64": "8c979a528b4fe6518a3f668307dec604a10b1fb9ade6af8e9ee91fa8280615b0",
-    "linux-amd64": "fe8c198e579dfd583bbc53a38438128ffa6c1ba20ac784239e2383186b4525c6",
-    "linux-arm64": "ff9dfd7634ad22cc3389565ab4ba970dd4146e78ee67e4fdbdfd80b2e587e6da",
-    "windows-amd64": "9ab8ac596b21befa8e67fd1661c0e606a43a38a4cf5f3b5019439ea5433f2226",
-    "windows-arm64": "389baa2987ef3e0898ef1ca665d84df5698f25e38e23587c649c2e9ac275d7fa",
-}
+SHA256 = {key.removesuffix(".sha256"): value for key, value in PINS.items()}
 LICENSE_SHA256 = "67cc4ef5b7e49996d467f1e4337bcb1b6f4862047b67277730be2735e0945c38"
 REPOSITORY_ID = "1457238537"
 

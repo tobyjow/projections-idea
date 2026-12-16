@@ -8,6 +8,7 @@ import com.tobyjow.projections.git.Revision;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -17,8 +18,29 @@ public final class ProjectionWorkflow {
 
     private ProjectionWorkflow() {}
 
+    public static boolean checkCliUpdate(Path directory, java.util.function.Predicate<String> viewerCompatible,
+                                         ProgressIndicator indicator) {
+        return ProjectionCli.checkForUpdate(indicator, (candidate, version) -> {
+            Path log = directory.resolve("version.log");
+            ProcessRunner.run(directory, List.of(candidate.toString(), "--version"), log, indicator, Map.of(), Duration.ofSeconds(10));
+            if (!Files.readString(log).strip().equals("projections " + version)) {
+                throw new IOException("The downloaded Projections CLI reported an unexpected version.");
+            }
+            Path fixture = Files.createDirectory(directory.resolve("cli-compatibility"));
+            var before = com.google.gson.JsonParser.parseString(
+                    "{\"protocolVersion\":0,\"schema\":\"graph/v0\",\"entities\":[],\"relationships\":[]}").getAsJsonObject();
+            var after = com.google.gson.JsonParser.parseString(
+                    "{\"protocolVersion\":0,\"schema\":\"graph/v0\",\"entities\":[{\"id\":\"fixture\",\"kind\":\"package\",\"label\":\"Fixture\"}],\"relationships\":[]}").getAsJsonObject();
+            Path html = GraphDocuments.render(candidate, fixture, before, after, "cli-compatibility",
+                    "CLI compatibility", "architecture", indicator, Duration.ofSeconds(20));
+            if (!viewerCompatible.test(Files.readString(html))) {
+                throw new IOException("The downloaded CLI's viewer export is incompatible.");
+            }
+        });
+    }
+
     public static History history(Path root, Path directory, ProgressIndicator indicator) throws Exception {
-        Path cli = ProjectionCli.bundledBinary();
+        Path cli = ProjectionCli.binary(indicator);
         Path log = directory.resolve("cli.log");
         List<Revision> items = GitSources.history(root, log, indicator);
         boolean javaSources = JavaGraph.hasTrackedSources(root, log, indicator);
@@ -45,7 +67,7 @@ public final class ProjectionWorkflow {
     private static Path compareWithCli(Path root, Comparison request, Path directory, String sdkHome,
                                       ProgressIndicator indicator) throws IOException, InterruptedException {
         Path html = directory.resolve("comparison.html");
-        ProcessRunner.run(root, command(ProjectionCli.bundledBinary(), request, html),
+        ProcessRunner.run(root, command(ProjectionCli.binary(indicator), request, html),
                 directory.resolve("cli.log"), indicator,
                 request.trusted() ? ProjectionCli.springToolchain(sdkHome) : Map.of());
         if (!Files.isRegularFile(html)) throw new IOException("No comparison was produced.");
@@ -63,7 +85,7 @@ public final class ProjectionWorkflow {
     }
 
     public static void addSpringView(Path root, Path directory, ProgressIndicator indicator) throws Exception {
-        ProcessRunner.run(root, List.of(ProjectionCli.bundledBinary().toString(), "init", "spring-beans",
+        ProcessRunner.run(root, List.of(ProjectionCli.binary(indicator).toString(), "init", "spring-beans",
                 "--extractor", "spring-di", "--no-skill"), directory.resolve("cli.log"), indicator);
     }
 }

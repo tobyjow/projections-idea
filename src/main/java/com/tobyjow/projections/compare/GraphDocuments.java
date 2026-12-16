@@ -8,6 +8,7 @@ import com.tobyjow.projections.git.GitSources;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -16,6 +17,11 @@ final class GraphDocuments {
 
     static Path render(Path directory, JsonObject oldModel, JsonObject newModel, String id,
                        String title, String rendererId, ProgressIndicator indicator) throws Exception {
+        return render(ProjectionCli.binary(indicator), directory, oldModel, newModel, id, title, rendererId, indicator, Duration.ZERO);
+    }
+
+    static Path render(Path cli, Path directory, JsonObject oldModel, JsonObject newModel, String id,
+                       String title, String rendererId, ProgressIndicator indicator, Duration timeout) throws Exception {
         Path log = directory.resolve("cli.log");
         Path renderer = Files.createDirectory(directory.resolve("renderer"));
         Path definition = Files.createDirectories(renderer.resolve(".projections").resolve(id));
@@ -39,16 +45,16 @@ final class GraphDocuments {
                 "GIT_OBJECT_DIRECTORY", gitDir.resolve("objects").toString());
         var init = new java.util.ArrayList<>(git);
         init.addAll(List.of("init", "-q", "--template="));
-        GitSources.run(renderer, init, log, indicator, isolatedGit);
+        GitSources.run(renderer, init, log, indicator, isolatedGit, timeout);
         var commit = new java.util.ArrayList<>(git);
         commit.addAll(List.of("-c", "user.name=Projections", "-c", "user.email=local@example.invalid",
                 "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + emptyHooks,
                 "commit", "--allow-empty", "-qm", "Renderer workspace"));
-        GitSources.run(renderer, commit, log, indicator, isolatedGit);
+        GitSources.run(renderer, commit, log, indicator, isolatedGit, timeout);
         Path html = directory.resolve("comparison.html");
-        ProcessRunner.run(renderer, List.of(ProjectionCli.bundledBinary().toString(), "compare",
+        ProcessRunner.run(renderer, List.of(cli.toString(), "compare",
                 "-p", id, "--before-extraction", beforeJson.toString(), "--after-extraction",
-                afterJson.toString(), "--html", html.toString()), log, indicator, isolatedGit);
+                afterJson.toString(), "--html", html.toString()), log, indicator, isolatedGit, timeout);
         if (!Files.isRegularFile(html)) throw new IOException("The dependency graph was not rendered.");
         return html;
     }

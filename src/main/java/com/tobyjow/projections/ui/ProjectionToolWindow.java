@@ -87,6 +87,11 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
         private Consumer<Path> preview;
         private boolean previewInitialized;
         private boolean busy;
+        private boolean started;
+        private boolean recheckPending;
+        private boolean recheckRunning;
+        private volatile ProgressIndicator updater;
+        private long previewGeneration;
         private volatile boolean disposed;
         private volatile ProgressIndicator running;
         private Path current;
@@ -191,8 +196,56 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
                     .subscribe(LafManagerListener.TOPIC, manager -> SwingUtilities.invokeLater(() -> {
                         if (!disposed && current != null && preview != null) showPreview(current);
                     }));
+            addHierarchyListener(event -> {
+                if ((event.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0 &&
+                        isShowing() && started && !disposed) {
+                    recheckPending = true;
+                    checkAfterReopen();
+                }
+            });
             loadViews();
             configureControls();
+        }
+
+        private void checkAfterReopen() {
+            if (!recheckPending || recheckRunning || disposed) return;
+            recheckPending = false;
+            recheckRunning = true;
+            new Task.Backgroundable(project, text("job.cli.check"), true) {
+                @Override
+                public void run(@NotNull ProgressIndicator indicator) {
+                    Path directory = null;
+                    updater = indicator;
+                    try {
+                        if (disposed) return;
+                        directory = Files.createTempDirectory("projections-cli-check-");
+                        if (ProjectionWorkflow.checkCliUpdate(directory, ViewerPage::compatible, indicator)) {
+                            SwingUtilities.invokeLater(() -> {
+                                if (!disposed) invalidateStoredPreviews();
+                            });
+                        }
+                    } catch (IOException ignored) {
+                        // The active CLI remains usable if the update cannot start.
+                    } finally {
+                        updater = null;
+                        if (directory != null) deleteDirectory(directory);
+                    }
+                }
+
+                @Override
+                public void onFinished() {
+                    recheckRunning = false;
+                    checkAfterReopen();
+                }
+            }.queue();
+        }
+
+        private void invalidateStoredPreviews() {
+            previewGeneration++;
+            for (Path path : previews.values()) {
+                if (!path.equals(current)) deleteDirectory(path.getParent());
+            }
+            previews.clear();
         }
 
         private static void addRangeControl(JPanel row, JComponent control, int position, boolean stretch) {
@@ -302,6 +355,7 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
                 message(text("status.no.git"));
                 return;
             }
+            started = true;
             loadRevisions(true);
         }
 
@@ -313,6 +367,7 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
                 for (Path path : previews.values()) deleteDirectory(path.getParent());
                 previews.clear();
             }
+            recheckPending = true;
             run(text("job.history"), (dir, indicator) -> ProjectionWorkflow.history(root, dir, indicator), history -> {
                 List<Revision> items = history.items();
                 hasJava = history.javaSources();
@@ -341,6 +396,7 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
                 }
                 busy = false;
                 configureControls();
+                checkAfterReopen();
                 if (items.isEmpty()) message(text("status.none"));
                 else showSelectedGraph();
             }, null);
@@ -472,12 +528,13 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
                 case MAVEN -> text("job.maven");
                 case CLI -> text("job.compare", selection.target().id());
             };
+            long generation = previewGeneration;
             run(title, (dir, indicator) -> ProjectionWorkflow.compare(root, selection, dir, javaHome, indicator),
-                    file -> showGenerated(selection, file), engine == Engine.CLI ? selection : null);
+                    file -> showGenerated(selection, file, generation), engine == Engine.CLI ? selection : null);
         }
 
-        private void showGenerated(Comparison selection, Path file) {
-            if (selection.cacheable()) {
+        private void showGenerated(Comparison selection, Path file, long generation) {
+            if (generation == previewGeneration && selection.cacheable()) {
                 Path replaced = previews.put(selection, file);
                 if (replaced != null) deleteDirectory(replaced.getParent());
                 while (previews.size() > 4) deleteDirectory(previews.pollFirstEntry().getValue().getParent());
@@ -587,6 +644,7 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
                         status.setText(error.lines().findFirst().orElse(text("status.unknown")));
                         status.setToolTipText(error);
                     }
+                    checkAfterReopen();
                 }
 
                 @Override
@@ -596,6 +654,7 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
                         busy = false;
                         configureControls();
                         message(text("status.cancel"));
+                        checkAfterReopen();
                     }
                 }
             }.queue();
@@ -607,6 +666,8 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
             rangeTimer.stop();
             ProgressIndicator indicator = running;
             if (indicator != null) indicator.cancel();
+            ProgressIndicator update = updater;
+            if (update != null) update.cancel();
             clearPreview();
             for (Path path : previews.values()) deleteDirectory(path.getParent());
             previews.clear();

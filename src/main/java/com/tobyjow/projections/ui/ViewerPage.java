@@ -76,8 +76,12 @@ final class ViewerPage {
         return file;
     }
 
+    static boolean compatible(String html) {
+        return html.contains(MOUNT) && html.contains(FRAME_HEAD) && html.contains("</head>");
+    }
+
     static String adapt(String html, Theme theme, boolean chinese) throws IOException {
-        if (!html.contains(MOUNT) || !html.contains(FRAME_HEAD)) {
+        if (!compatible(html)) {
             throw new IOException("The bundled viewer export format changed.");
         }
         String themed = html.replace(MOUNT, MOUNT + ", host: (() => { const ideaTheme = " + JSON.toJson(theme)

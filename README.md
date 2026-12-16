@@ -1,6 +1,6 @@
 # Projections for IntelliJ IDEA
 
-An unofficial IntelliJ IDEA plugin powered by the MIT-licensed Projections engine from GitHub Next. The preview targets IntelliJ IDEA 2026.3 on macOS, Windows, and Linux. It bundles upstream CLI 0.7.0 and uses the CLI's interactive HTML renderer. No GitHub account, network service or AI key is required for the core workflow. A project build may still need its own dependencies.
+An unofficial IntelliJ IDEA plugin powered by the MIT-licensed Projections engine from GitHub Next. The preview targets IntelliJ IDEA 2026.3. One universal ZIP works across macOS, Windows, and Linux. The first use needs access to GitHub's public releases; no GitHub account or API key is required.
 
 ## Use it
 
@@ -12,28 +12,21 @@ An unofficial IntelliJ IDEA plugin powered by the MIT-licensed Projections engin
 
 ## Build and install
 
-Install Git and open a local Git project. Download or build the ZIP for the OS and CPU of the machine running IDEA. Open **Settings → Plugins → Install Plugin from Disk…** and select it.
+Install Git, then install the same `projections-idea-<version>.zip` via **Settings → Plugins → Install Plugin from Disk…** on any supported x64 or ARM64 desktop. Open **Projections** in a local Git project.
 
-| Platform | Desktop build matrix | Other build targets |
-| --- | --- | --- |
-| macOS | Apple Silicon (`darwin-arm64`) | Intel (`darwin-amd64`) |
-| Windows | x64 (`windows-amd64`) | ARM64 (`windows-arm64`) |
-| Linux | x64 (`linux-amd64`) | ARM64 (`linux-arm64`) |
+On first use, the plugin downloads only the GitHub Next CLI for the host OS and CPU, checks its SHA-256, and caches it under IDEA's system directory. Subsequent opens check the project's official latest release. A stable patch in the supported CLI series is activated only after verification and a local HTML-rendering compatibility check. If offline, rate-limited, or an update fails, the existing verified CLI still works. A newer minor CLI series requires a plugin update. The plugin itself is updated separately through IDEA.
 
-Each ZIP includes only its platform's CLI. No runtime download or global PATH change is needed. If Git is not on PATH or in a standard install location, set `-Dprojections.git.path=/absolute/path/to/git` in IDEA's custom VM options. Use an absolute path to `git.exe` on Windows. Spring and other runtime extractors may need their own toolchains and still require explicit approval. Windows Spring extraction is experimental with CLI 0.7.0: the upstream Windows launcher expects `mvnw.cmd` for Maven and does not recognize the standard `gradlew.bat`.
+Git is discovered on PATH or in a standard install location. For a custom Git installation, set the IDEA VM option `-Dprojections.git.path=/absolute/path/to/git`; use the path to `git.exe` on Windows. Spring and other runtime extractors still require explicit approval. Windows Spring extraction remains experimental: upstream CLI 0.7.0 expects `mvnw.cmd` and does not recognize the standard `gradlew.bat`.
 
-For source builds, use JDK 25 and Python 3.11 or newer:
+Build with JDK 25. The build itself does not download or package a native CLI.
 
 ```sh
-python3 scripts/fetch-cli.py
-./gradlew buildPlugin verifyPluginStructure verifyDesktopPlatform
+./gradlew buildPlugin verifyPluginStructure verifyDesktopPlatform verifyCliDownload
 ```
 
-On Windows, use `py -3 scripts/fetch-cli.py` and `gradlew.bat buildPlugin verifyPluginStructure verifyDesktopPlatform`. Gradle uses IDEA 2026.3.1 by default. Pass `-PideaPath=/path/to/IDEA` to compile against a local copy instead. To build for a different desktop target, give the same target to `fetch-cli.py --target` and `gradlew -PtargetPlatform=`; run its CLI smoke test on the matching OS and CPU.
+On Windows, use `gradlew.bat`. Gradle uses IDEA 2026.3.1 by default; pass `-PideaPath=/path/to/IDEA` for a local SDK. The ZIP is in `build/distributions/`. To exercise the real download in addition to fixture tests, pass `-PonlineCliSmoke=true`. The [desktop CI workflow](.github/workflows/desktop.yml) downloads and tests the same ZIP on Windows x64, Linux x64 and macOS Apple Silicon.
 
-Install the resulting `build/distributions/projections-idea-<version>-<target>.zip`. The binary and its license are SHA-256 pinned to [upstream CLI 0.7.0](https://github.com/githubnext/projections/releases/tag/v0.7.0). Pass `--verify-attestation` when fetching to also verify GitHub's build attestation. ZIP structure and native CLI checks run in the desktop build matrix. Windows/macOS interactive IDEA behavior is not covered by the ZIP smoke test.
-
-Uninstall preview 0.1.0 before upgrading from it. Versions 0.2.0 and later use the stable plugin ID `com.tobyjow.idea.plugin.projections`.
+Uninstall preview 0.1.0 before upgrading from it. Versions 0.2.0 and later use plugin ID `com.tobyjow.idea.plugin.projections`.
 
 ## Source layout
 

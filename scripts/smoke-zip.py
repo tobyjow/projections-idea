@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 
 import argparse
+import hashlib
 import os
 import platform
+import re
 import subprocess
 import tempfile
 from io import BytesIO
@@ -11,8 +13,11 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 
-ROOT = Path(__file__).resolve().parents[1]
 TARGETS = ("darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64", "windows-amd64", "windows-arm64")
+DESCRIPTOR = "META-INF/plugin.xml"
+MANIFEST = "projection-cli.properties"
+LICENSE = "META-INF/LICENSE-projections"
+NATIVE_SUFFIXES = (".exe", ".dll", ".so", ".dylib", ".jnilib")
 WORKFLOW = """\
 name: Demo
 on: [push]
@@ -46,49 +51,66 @@ def run(cwd, env, *args, check=True):
     return result
 
 
-def smoke(archive, target, structure_only):
+def verify_archive(archive):
+    manifests = []
+    with ZipFile(archive) as plugin:
+        for member in plugin.namelist():
+            require("/bin/" not in member and not member.endswith(NATIVE_SUFFIXES),
+                    f"Universal ZIP includes a native payload: {member}")
+            if not (member.startswith("projections-idea/lib/") and member.endswith(".jar")):
+                continue
+            with ZipFile(BytesIO(plugin.read(member))) as jar:
+                for resource in jar.namelist():
+                    require(not resource.endswith(NATIVE_SUFFIXES),
+                            f"Universal ZIP includes a native payload in {member}: {resource}")
+                if MANIFEST in jar.namelist():
+                    require(DESCRIPTOR in jar.namelist(), f"Plugin descriptor is missing from {member}")
+                    descriptor = ElementTree.fromstring(jar.read(DESCRIPTOR))
+                    require(descriptor.findtext("id") == "com.tobyjow.idea.plugin.projections", "Wrong IntelliJ plugin ID")
+                    factory = descriptor.find("./extensions/toolWindow")
+                    require(factory is not None and factory.get("factoryClass") ==
+                            "com.tobyjow.projections.ui.ProjectionToolWindow", "Tool window factory is not relocated")
+                    require("com/tobyjow/projections/ui/ProjectionToolWindow.class" in jar.namelist(),
+                            "Registered tool window class is missing")
+                    require(archive.name == f"projections-idea-{descriptor.findtext('version')}.zip",
+                            "Universal ZIP name does not match plugin descriptor version")
+                    require(LICENSE in jar.namelist() and jar.getinfo(LICENSE).file_size > 0,
+                            "Pinned CLI license is missing or empty")
+                    manifests.append(dict(
+                        row.strip().split("=", 1) for row in jar.read(MANIFEST).decode("utf-8").splitlines()
+                        if row.strip() and not row.strip().startswith(("#", "!"))
+                    ))
+    require(len(manifests) == 1, "Expected exactly one CLI pin manifest in the plugin")
+    manifest = manifests[0]
+    require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", manifest.get("version", "")), "Missing or invalid CLI version")
+    for target in TARGETS:
+        require(re.fullmatch(r"[a-f0-9]{64}", manifest.get(f"{target}.sha256", "")), f"Missing or invalid digest for {target}")
+    print("PASS: universal ZIP includes the CLI pins and license but no native executable")
+    return manifest
+
+
+def smoke_download(manifest, cache):
+    arch = {"x64": "amd64", "x86_64": "amd64", "aarch64": "arm64"}.get(
+        platform.machine().lower(), platform.machine().lower()
+    )
+    target = f"{platform.system().lower()}-{arch}"
+    require(target in TARGETS, f"Unsupported host: {target}")
+    version = manifest["version"]
     cli_name = "projections.exe" if target.startswith("windows-") else "projections"
-    bundled_cli = f"projections-idea/bin/{cli_name}"
+    cli = (cache / version / target / cli_name).resolve()
+    require(cli.is_file(), f"Verified cached CLI was not found: {cli}")
+    with cli.open("rb") as binary:
+        digest = hashlib.file_digest(binary, "sha256").hexdigest()
+    require(digest == manifest[f"{target}.sha256"], f"Downloaded CLI does not match ZIP pin for {target}")
+
     with tempfile.TemporaryDirectory(prefix="projection smoke ") as directory:
         work = Path(directory)
-        cli = work / cli_name
-        with ZipFile(archive) as plugin:
-            member = plugin.getinfo(bundled_cli)
-            require(member.file_size > 0, "Bundled executable is empty")
-            require(plugin.read("projections-idea/bin/platform.txt").decode("ascii").strip() == target,
-                    "ZIP platform marker does not match the filename")
-            require(plugin.getinfo("projections-idea/bin/LICENSE-projections").file_size > 0, "CLI license is empty")
-            jars = [name for name in plugin.namelist()
-                    if name.startswith("projections-idea/lib/") and name.endswith(".jar")]
-            require(len(jars) == 1, "Expected a single plugin JAR")
-            with ZipFile(BytesIO(plugin.read(jars[0]))) as jar:
-                info = ElementTree.fromstring(jar.read("META-INF/plugin.xml"))
-                factory = info.find("./extensions/toolWindow")
-                require(factory is not None and factory.get("factoryClass") ==
-                        "com.tobyjow.projections.ui.ProjectionToolWindow", "Tool window factory is not relocated")
-                require("com/tobyjow/projections/ui/ProjectionToolWindow.class" in jar.namelist(),
-                        "Registered tool window class is missing")
-            if cli_name != "projections.exe":
-                mode = (member.external_attr >> 16) & 0o777
-                require(mode & 0o111, "Unix ZIP does not mark the CLI executable")
-            if structure_only:
-                return
-            cli.write_bytes(plugin.read(member))
-
-        if cli_name != "projections.exe":
-            cli.chmod(mode)
-
-        arch = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(
-            platform.machine().lower(), platform.machine().lower()
-        )
-        host = f"{platform.system().lower()}-{arch}"
-        require(target == host, f"Cannot run the {target} CLI on {host}; pass --structure-only")
         env = os.environ.copy()
         env.pop("PROJECTIONS_TRUST", None)
         git_config = work / "empty.gitconfig"
         git_config.touch()
         env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=str(git_config))
-        require(run(work, env, cli, "--version").stdout.strip() == "projections 0.7.0", "Unexpected bundled CLI version")
+        require(run(work, env, cli, "--version").stdout.strip() == f"projections {version}", "Unexpected downloaded CLI version")
 
         repo = work / "fixture \u6295\u5f71"
         source = repo / ".github" / "workflows" / "demo.yml"
@@ -118,19 +140,14 @@ def smoke(archive, target, structure_only):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Verify a Projections plugin ZIP and smoke-test its native CLI.")
-    parser.add_argument("target", choices=TARGETS)
-    parser.add_argument("--archive", type=Path)
-    parser.add_argument("--structure-only", action="store_true")
+    parser = argparse.ArgumentParser(description="Verify the universal Projections plugin ZIP and, optionally, its downloaded CLI.")
+    parser.add_argument("--archive", type=Path, required=True)
+    parser.add_argument("--cli-cache", type=Path, help="reuse the cache produced by verifyCliDownload (no second download)")
     args = parser.parse_args()
-    candidates = [args.archive] if args.archive else sorted(
-        (ROOT / "build" / "distributions").glob(f"*-{args.target}.zip")
-    )
-    require(len(candidates) == 1,
-            f"Expected exactly one ZIP for {args.target}, found {len(candidates)}; use --archive to select it")
-    smoke(candidates[0], args.target, args.structure_only)
-    print(f"PASS: {args.target} packaged CLI and license" +
-          (" (structure only)" if args.structure_only else ", rendered pipeline diff, and Spring trust gate"))
+    manifest = verify_archive(args.archive)
+    if args.cli_cache is not None:
+        smoke_download(manifest, args.cli_cache)
+        print("PASS: downloaded CLI matches the ZIP pin, rendered a pipeline diff, and enforced Spring trust")
 
 
 if __name__ == "__main__":

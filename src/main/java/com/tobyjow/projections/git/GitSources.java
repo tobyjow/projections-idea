@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,10 +21,15 @@ public final class GitSources {
 
     public static void run(Path root, List<String> args, Path output, ProgressIndicator indicator,
                            java.util.Map<String, String> environment) throws IOException, InterruptedException {
+        run(root, args, output, indicator, environment, Duration.ZERO);
+    }
+
+    public static void run(Path root, List<String> args, Path output, ProgressIndicator indicator,
+                           java.util.Map<String, String> environment, Duration timeout) throws IOException, InterruptedException {
         var command = new java.util.ArrayList<String>(args.size() + 1);
         command.add(DesktopPlatform.current().git().toString());
         command.addAll(args);
-        ProcessRunner.run(root, command, output, indicator, environment);
+        ProcessRunner.run(root, command, output, indicator, environment, timeout);
     }
 
     public static List<Revision> history(Path root, Path log, ProgressIndicator indicator)
