@@ -13,8 +13,6 @@ import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -40,7 +38,6 @@ final class CommitPicker extends JButton {
     void exclude(Supplier<Revision> other) { excluded = other; }
     void onChanged(Runnable onChange) { changed = onChange; }
     int getItemCount() { return model.getSize(); }
-    Revision getItemAt(int index) { return model.getElementAt(index); }
     Revision getSelectedItem() { return (Revision) model.getSelectedItem(); }
 
     void setModel(ComboBoxModel<Revision> next) {
@@ -79,7 +76,7 @@ final class CommitPicker extends JButton {
 
     private Chooser buildChooser(Consumer<Revision> selectedCommit) {
         var filter = new JBTextField();
-        filter.getEmptyText().setText("Search commit hash or message");
+        filter.getEmptyText().setText(text("commit.search"));
         filter.getAccessibleContext().setAccessibleName(text("commit.search.aria", field));
         var choices = new DefaultListModel<Revision>();
         var result = new JBList<>(choices);
@@ -93,11 +90,12 @@ final class CommitPicker extends JButton {
         var hint = new JBLabel(text("commit.exclude"));
         panel.add(hint, BorderLayout.SOUTH);
         panel.setPreferredSize(JBUI.size(460, 320));
+        var revisions = new ArrayList<Revision>(model.getSize());
+        for (int i = 0; i < model.getSize(); i++) revisions.add(model.getElementAt(i));
+        var search = new CommitSearch(revisions);
         Runnable refresh = () -> {
             choices.clear();
-            var revisions = new ArrayList<Revision>();
-            for (int i = 0; i < model.getSize(); i++) revisions.add(model.getElementAt(i));
-            choices.addAll(filter(revisions, excluded.get(), filter.getText()));
+            choices.addAll(search.filter(excluded.get(), filter.getText()));
             if (!choices.isEmpty()) result.setSelectedIndex(0);
         };
         filter.getDocument().addDocumentListener(new DocumentListener() {
@@ -107,7 +105,7 @@ final class CommitPicker extends JButton {
         });
         Runnable choose = () -> {
             Revision selected = result.getSelectedValue();
-            if (selected != null && !Revision.same(selected, excluded.get())) {
+            if (isEnabled() && selected != null && !Revision.same(selected, excluded.get())) {
                 selectedCommit.accept(selected);
             }
         };
@@ -141,13 +139,5 @@ final class CommitPicker extends JButton {
 
     private static String compact(String title) {
         return title.length() > 48 ? title.substring(0, 45) + "…" : title;
-    }
-
-    static List<Revision> filter(List<Revision> revisions, Revision excluded, String query) {
-        String[] words = query.strip().toLowerCase(Locale.ROOT).split("\\s+");
-        return revisions.stream().filter(revision -> !Revision.same(revision, excluded)).filter(revision -> {
-            String searchable = (revision.id() + " " + revision.title()).toLowerCase(Locale.ROOT);
-            return java.util.Arrays.stream(words).allMatch(searchable::contains);
-        }).toList();
     }
 }

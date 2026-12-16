@@ -18,8 +18,15 @@ import org.xml.sax.InputSource;
 final class MavenGraph {
     private MavenGraph() {}
 
+    record Models(JsonObject before, JsonObject after) {}
+
     static Path compare(Path root, RevisionRange selection, Path directory, ProgressIndicator indicator) throws Exception {
-        Path log = directory.resolve("cli.log");
+        Models models = readModels(root, selection, directory.resolve("cli.log"), indicator);
+        return GraphDocuments.render(directory, models.before(), models.after(),
+                "maven-dependencies", "Maven dependencies (declared)", "dependencies", indicator);
+    }
+
+    static Models readModels(Path root, RevisionRange selection, Path log, ProgressIndicator indicator) throws Exception {
         String before = GitSources.revision(root, selection.before(), log, indicator);
         var oldPom = GitSources.blob(root, before, "pom.xml", log, indicator);
         var newPom = selection.includesWorkingTree()
@@ -29,10 +36,9 @@ final class MavenGraph {
         if (oldPom.isEmpty() && newPom.isEmpty()) {
             throw new IOException(ProjectionMessages.text("maven.no.pom.range"));
         }
-        var oldModel = oldPom.isPresent() ? extract(oldPom.get()) : graph(new JsonArray(), new JsonArray());
-        var newModel = newPom.isPresent() ? extract(newPom.get()) : graph(new JsonArray(), new JsonArray());
-        return GraphDocuments.render(directory, oldModel, newModel,
-                "maven-dependencies", "Maven dependencies (declared)", "dependencies", indicator);
+        var oldModel = oldPom.isPresent() ? extract(oldPom.get()) : GraphDocuments.graph(new JsonArray(), new JsonArray());
+        var newModel = newPom.isPresent() ? extract(newPom.get()) : GraphDocuments.graph(new JsonArray(), new JsonArray());
+        return new Models(oldModel, newModel);
     }
 
     static JsonObject extract(String xml) throws Exception {
@@ -80,16 +86,7 @@ final class MavenGraph {
             edge.add("data", data);
             relations.add(edge);
         });
-        return graph(entities, relations);
-    }
-
-    private static JsonObject graph(JsonArray entities, JsonArray relations) {
-        var result = new JsonObject();
-        result.addProperty("protocolVersion", 0);
-        result.addProperty("schema", "graph/v0");
-        result.add("entities", entities);
-        result.add("relationships", relations);
-        return result;
+        return GraphDocuments.graph(entities, relations);
     }
 
     private static JsonObject entity(String id, String kind, String label, String version) {

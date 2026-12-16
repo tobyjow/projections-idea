@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 public final class ProjectionWorkflow {
-    public record History(List<Revision> items, boolean javaSources, boolean mavenSources, List<GraphCatalog.Entry> catalog) {}
+    public record History(List<Revision> items, boolean javaSources, boolean mavenSources) {}
 
     private ProjectionWorkflow() {}
 
@@ -40,25 +40,27 @@ public final class ProjectionWorkflow {
     }
 
     public static History history(Path root, Path directory, ProgressIndicator indicator) throws Exception {
-        Path cli = ProjectionCli.binary(indicator);
-        Path log = directory.resolve("cli.log");
+        Path log = directory.resolve("git.log");
         List<Revision> items = GitSources.history(root, log, indicator);
         boolean javaSources = JavaGraph.hasTrackedSources(root, log, indicator);
         boolean mavenSources = Files.isRegularFile(root.resolve("pom.xml")) ||
                 (!items.isEmpty() && GitSources.hasPathHistory(root, "pom.xml", log, indicator));
-        List<GraphCatalog.Entry> catalog;
+        return new History(items, javaSources, mavenSources);
+    }
+
+    public static List<GraphCatalog.Entry> catalog(Path root, Path directory, ProgressIndicator indicator) throws Exception {
+        Path cli = ProjectionCli.binary(indicator);
         try {
-            catalog = GraphCatalog.discover(cli, root, log, indicator);
+            return GraphCatalog.discover(cli, root, directory.resolve("cli.log"), indicator);
         } catch (IOException invalidDefinitions) {
-            catalog = List.of();
+            return List.of();
         }
-        return new History(items, javaSources, mavenSources, catalog);
     }
 
     public static Path compare(Path root, Comparison request, Path directory, String sdkHome,
                         ProgressIndicator indicator) throws Exception {
         return switch (request.target().engine()) {
-            case JAVA -> JavaGraph.compare(root, request.range(), directory, indicator).html();
+            case JAVA -> JavaGraph.compare(root, request.range(), directory, indicator);
             case MAVEN -> MavenGraph.compare(root, request.range(), directory, indicator);
             case CLI -> compareWithCli(root, request, directory, sdkHome, indicator);
         };

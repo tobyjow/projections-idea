@@ -87,6 +87,7 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
         private Consumer<Path> preview;
         private boolean previewInitialized;
         private boolean busy;
+        private boolean loadingCatalog;
         private boolean started;
         private boolean recheckPending;
         private boolean recheckRunning;
@@ -208,7 +209,7 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
         }
 
         private void checkAfterReopen() {
-            if (!recheckPending || recheckRunning || disposed) return;
+            if (!recheckPending || recheckRunning || loadingCatalog || disposed) return;
             recheckPending = false;
             recheckRunning = true;
             new Task.Backgroundable(project, text("job.cli.check"), true) {
@@ -372,8 +373,6 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
                 List<Revision> items = history.items();
                 hasJava = history.javaSources();
                 hasMaven = history.mavenSources();
-                catalog = history.catalog();
-                loadViews();
                 Object oldBefore = before.getSelectedItem();
                 Object oldAfter = after.getSelectedItem();
                 busy = true;
@@ -387,19 +386,28 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
                     after.setSelectedItem(WORKTREE.equals(oldAfter) || (oldAfter != null && items.contains(oldAfter)) ? oldAfter
                             : items.size() > 1 ? items.getFirst() : WORKTREE);
                 }
-                if (initial && hasJava) {
-                    views.setSelectedValue(GalleryType.ARCHITECTURE, true);
-                    selectCategory(View.JAVA);
-                }
                 if (Revision.same(before.getSelectedItem(), after.getSelectedItem())) {
                     after.setSelectedItem(WORKTREE);
                 }
                 busy = false;
-                configureControls();
-                checkAfterReopen();
-                if (items.isEmpty()) message(text("status.none"));
-                else showSelectedGraph();
+                loadCatalog(initial);
             }, null);
+        }
+
+        private void loadCatalog(boolean initial) {
+            run(text("job.catalog"), (dir, indicator) -> ProjectionWorkflow.catalog(root, dir, indicator), entries -> {
+                catalog = entries;
+                loadViews();
+                if (initial && hasJava) {
+                    busy = true;
+                    views.setSelectedValue(GalleryType.ARCHITECTURE, true);
+                    selectCategory(View.JAVA);
+                    busy = false;
+                    configureControls();
+                }
+                if (before.getItemCount() == 0) message(text("status.none"));
+                else showSelectedGraph();
+            }, null, true);
         }
 
         private View selectedView() { return (View) variant.getSelectedItem(); }
@@ -448,13 +456,15 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
         }
 
         private void configureControls() {
-            boolean ready = !busy && root != null && Files.exists(root.resolve(".git"));
+            boolean gitProject = root != null && Files.exists(root.resolve(".git"));
+            boolean ready = !busy && gitProject;
+            boolean canPick = gitProject && (ready || loadingCatalog);
             compare.setEnabled(ready && selectedView() != null && before.getSelectedItem() != null
                     && after.getSelectedItem() != null && !Revision.same(before.getSelectedItem(), after.getSelectedItem()));
             views.setEnabled(!busy);
             variant.setEnabled(!busy);
-            before.setEnabled(ready && before.getItemCount() > 0);
-            after.setEnabled(ready && after.getItemCount() > 0);
+            before.setEnabled(canPick && before.getItemCount() > 0);
+            after.setEnabled(canPick && after.getItemCount() > 0);
             refresh.setEnabled(ready);
             browser.setEnabled(!busy);
             browser.setVisible(current != null);
@@ -589,7 +599,13 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
         }
 
         private <T> void run(String title, Job<T> job, Consumer<T> done, Comparison approvalCandidate) {
+            run(title, job, done, approvalCandidate, false);
+        }
+
+        private <T> void run(String title, Job<T> job, Consumer<T> done, Comparison approvalCandidate,
+                             boolean catalogOnly) {
             busy = true;
+            loadingCatalog = catalogOnly;
             configureControls();
             status.setText(title + "…");
             if (current == null) message(title + "…");
@@ -625,6 +641,11 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
                         return;
                     }
                     busy = false;
+                    loadingCatalog = false;
+                    if (catalogOnly && error != null) {
+                        catalog = List.of();
+                        loadViews();
+                    }
                     configureControls();
                     if (error == null) {
                         done.accept(result);
@@ -652,6 +673,11 @@ public final class ProjectionToolWindow implements ToolWindowFactory {
                     if (result instanceof Path file) deleteDirectory(file.getParent());
                     if (!disposed) {
                         busy = false;
+                        loadingCatalog = false;
+                        if (catalogOnly) {
+                            catalog = List.of();
+                            loadViews();
+                        }
                         configureControls();
                         message(text("status.cancel"));
                         checkAfterReopen();

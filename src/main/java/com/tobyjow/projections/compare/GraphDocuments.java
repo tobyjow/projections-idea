@@ -1,5 +1,6 @@
 package com.tobyjow.projections.compare;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.intellij.openapi.progress.ProgressIndicator;
 import com.tobyjow.projections.cli.ProcessRunner;
@@ -14,6 +15,15 @@ import java.util.Map;
 
 final class GraphDocuments {
     private GraphDocuments() {}
+
+    static JsonObject graph(JsonArray entities, JsonArray relationships) {
+        var result = new JsonObject();
+        result.addProperty("protocolVersion", 0);
+        result.addProperty("schema", "graph/v0");
+        result.add("entities", entities);
+        result.add("relationships", relationships);
+        return result;
+    }
 
     static Path render(Path directory, JsonObject oldModel, JsonObject newModel, String id,
                        String title, String rendererId, ProgressIndicator indicator) throws Exception {

@@ -1,0 +1,9 @@
+# CLI update verification bounds
+
+Run `./gradlew verifyCliDownload`. By default this verification performs no network calls. `-PonlineCliSmoke=true` separately checks the real pinned download and executable.
+
+- **Metadata:** The checker exhausts 25,920 combinations of the six target IDs, three current patch levels, ten release tags, stable/draft/prerelease flags, and matching or mismatched asset, URL, and digest fields. Seven additional malformed shapes must be rejected without throwing. The oracle accepts strictly newer stable patches in the pinned series, with the requested target, exact official asset URL, and valid SHA-256.
+- **Update/cache model:** The checker executes all 49 two-event traces over two patch versions and seven outcomes, plus a three-event downgrade trace, for 101 transitions in total. Each trace starts with a verified pinned binary and no approval marker. The model tracks the active patch and the verified cached versions. Each implementation step calls the real metadata parser, binary staging, verification, and compatibility-before-marker operations. The test checks the active marker, the digest of every cached binary, and absence of partial files after every step. It verifies that checksum mismatch, transfer failure, a rejected compatibility probe, and cancellation cannot activate an unapproved patch. Previously downloaded, verified bytes may stay cached after a failed probe.
+- **Counterexamples:** Null release digests and string-valued release flags must not bypass or break validation. A failed second update must leave the first approval intact. An older release presented after a newer approval must not downgrade it.
+
+These are exhaustive checks over the declared finite inputs and traces, not an unbounded proof. They do not simulate network redirects, IntelliJ task scheduling, concurrent IDE writers, operating system crashes, or failures of a particular filesystem's atomic rename.

@@ -28,25 +28,42 @@ record CliRelease(String version, String target, String sha256) {
 
     static Optional<CliRelease> compatibleUpdate(String body, CliRelease current) {
         try {
-            JsonObject release = JsonParser.parseString(body).getAsJsonObject();
-            if (release.get("draft").getAsBoolean() || release.get("prerelease").getAsBoolean()) return Optional.empty();
-            String tag = release.get("tag_name").getAsString();
-            if (!tag.startsWith("v")) return Optional.empty();
+            var document = JsonParser.parseString(body);
+            if (!document.isJsonObject()) return Optional.empty();
+            var release = document.getAsJsonObject();
+            if (!isFalse(release, "draft") || !isFalse(release, "prerelease")) return Optional.empty();
+            String tag = string(release, "tag_name");
+            if (tag == null || !tag.startsWith("v")) return Optional.empty();
             String version = tag.substring(1);
             if (!compatible(version, current.target()) || compare(version, current.version()) <= 0) return Optional.empty();
-            for (var item : release.getAsJsonArray("assets")) {
+            var assets = release.get("assets");
+            if (assets == null || !assets.isJsonArray()) return Optional.empty();
+            for (var item : assets.getAsJsonArray()) {
+                if (!item.isJsonObject()) continue;
                 var asset = item.getAsJsonObject();
-                if (!asset.get("name").getAsString().equals(current.assetName())) continue;
-                String digest = asset.get("digest").getAsString();
-                if (!digest.startsWith("sha256:")) return Optional.empty();
+                if (!current.assetName().equals(string(asset, "name"))) continue;
+                String digest = string(asset, "digest");
+                if (digest == null || !digest.startsWith("sha256:")) return Optional.empty();
                 var candidate = new CliRelease(version, current.target(), digest.substring(7));
-                return candidate.downloadUri().toString().equals(asset.get("browser_download_url").getAsString())
+                return candidate.downloadUri().toString().equals(string(asset, "browser_download_url"))
                         ? Optional.of(candidate) : Optional.empty();
             }
-        } catch (IllegalStateException | IllegalArgumentException | NullPointerException | com.google.gson.JsonParseException invalid) {
+        } catch (IllegalArgumentException | com.google.gson.JsonParseException invalid) {
             return Optional.empty();
         }
         return Optional.empty();
+    }
+
+    private static boolean isFalse(JsonObject object, String field) {
+        var scalar = object.get(field);
+        return scalar != null && scalar.isJsonPrimitive() && scalar.getAsJsonPrimitive().isBoolean()
+                && !scalar.getAsBoolean();
+    }
+
+    private static String string(JsonObject object, String field) {
+        var scalar = object.get(field);
+        return scalar != null && scalar.isJsonPrimitive() && scalar.getAsJsonPrimitive().isString()
+                ? scalar.getAsString() : null;
     }
 
     static boolean compatible(String version, String target) {

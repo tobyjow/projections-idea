@@ -16,6 +16,7 @@ public final class CliDownloadTest {
         var pin = CliRelease.bundledPin(DesktopPlatform.current().id());
         checkReleaseSelection(pin);
         checkCache(pin.target());
+        CliUpdateProperties.check(pin.target());
         if (args.length == 1) checkOnline(Path.of(args[0]), pin);
         System.out.println("PASS: release filtering, SHA-256 verification, cache reuse, and recovery.");
     }

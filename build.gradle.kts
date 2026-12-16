@@ -37,6 +37,9 @@ tasks.buildPlugin {
     archiveFileName.set("projections-idea-${project.version}.zip")
 }
 
+// These checks are JavaExec entry points; no JUnit engine discovers them.
+tasks.test { failOnNoDiscoveredTests = false }
+
 val verifyDesktopPlatform = tasks.register<JavaExec>("verifyDesktopPlatform") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("com.tobyjow.projections.cli.DesktopPlatformTest")
@@ -51,3 +54,20 @@ val verifyCliDownload = tasks.register<JavaExec>("verifyCliDownload") {
     }
 }
 tasks.check { dependsOn(verifyCliDownload) }
+
+val verifyCommitSearch = tasks.register<JavaExec>("verifyCommitSearch") {
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.tobyjow.projections.ui.CommitSearchProperties")
+}
+tasks.check { dependsOn(verifyCommitSearch) }
+
+val verifyMavenHistory = tasks.register<JavaExec>("verifyMavenHistory") {
+    classpath = sourceSets.test.get().runtimeClasspath + sourceSets.main.get().compileClasspath
+    mainClass.set("com.tobyjow.projections.compare.MavenHistoryProperties")
+}
+tasks.check { dependsOn(verifyMavenHistory) }
+
+tasks.register<JavaExec>("benchmarkCommitSearch") {
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.tobyjow.projections.ui.CommitSearchBenchmark")
+}

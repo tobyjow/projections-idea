@@ -31,7 +31,6 @@ final class JavaGraph {
     private JavaGraph() {}
 
     record Snapshot(JsonObject document, int packages, int edges) {}
-    record Run(Path html, Snapshot before, Snapshot after) {}
     private record Edge(String from, String to) implements Comparable<Edge> {
         @Override public int compareTo(Edge other) {
             int bySource = from.compareTo(other.from);
@@ -39,15 +38,14 @@ final class JavaGraph {
         }
     }
 
-    static Run compare(Path root, RevisionRange selection, Path directory, ProgressIndicator indicator) throws Exception {
+    static Path compare(Path root, RevisionRange selection, Path directory, ProgressIndicator indicator) throws Exception {
         var oldModel = snapshot(root, selection.before(), directory, indicator);
         var newModel = snapshot(root, selection.after(), directory, indicator);
         if (oldModel.packages() == 0 && newModel.packages() == 0) {
             throw new IOException("No Java production packages found in these revisions.");
         }
-        Path html = GraphDocuments.render(directory, oldModel.document(), newModel.document(), "java-packages",
+        return GraphDocuments.render(directory, oldModel.document(), newModel.document(), "java-packages",
                 "Java package dependencies", "architecture", indicator);
-        return new Run(html, oldModel, newModel);
     }
 
     static boolean hasTrackedSources(Path root, Path output, ProgressIndicator indicator) throws Exception {
@@ -190,11 +188,6 @@ final class JavaGraph {
             edge.add("data", data);
             relations.add(edge);
         });
-        var doc = new JsonObject();
-        doc.addProperty("protocolVersion", 0);
-        doc.addProperty("schema", "graph/v0");
-        doc.add("entities", entities);
-        doc.add("relationships", relations);
-        return new Snapshot(doc, packages.size(), edges.size());
+        return new Snapshot(GraphDocuments.graph(entities, relations), packages.size(), edges.size());
     }
 }
