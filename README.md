@@ -1,32 +1,38 @@
 # Projections for IntelliJ IDEA
 
-An unofficial IntelliJ IDEA plugin powered by the MIT-licensed Projections engine from GitHub Next. The preview targets IntelliJ IDEA 2026.3. One universal ZIP works across macOS, Windows, and Linux. The first use needs access to GitHub's public releases; no GitHub account or API key is required.
+**Unofficial plugin.** Projections for IntelliJ IDEA is an independent plugin by Toby Jow. It is not affiliated with or endorsed by GitHub, GitHub Next, or JetBrains. It uses the MIT-licensed GitHub Next Projections CLI.
 
-## Use it
+## Install
 
-1. In IDEA, open a local Git project. Open **Projections** from the tool window bar.
-2. The left **Projection types** list mirrors the 14 official gallery categories. The right panel explains the active category and the current repository’s compatibility. The plugin does not link to the upstream website. Inapplicable categories stay visible without fabricating a local comparison. Java projects default to **Java package dependencies**; Maven adds direct dependencies from the root POM. Applicable upstream types, such as Terraform declarations or OpenAPI, are listed without creating definitions. The file view and repository-file map are not offered.
-3. **Before** and **After** default to the previous and latest commit. Open either picker and search the current branch's latest 2,000 commits by message or full/short hash. Each picker excludes the opposite selection. Use the upstream viewer's Diff, Side by side, Animated, Swipe and Changes / All controls in the graph area. The toolbar directly exposes Refresh and Open in browser (when a graph exists). Spring configuration is available in the Service registrations panel. The UI follows IDEA’s English or Simplified Chinese language and editor theme.
-4. Java graphs show internal package links based on explicit source imports. They do not infer runtime calls or run a build. Maven graphs show direct declarations, not transitive resolution. Terraform declarations do not require a plan; plan-based or runtime extractors may require tools and explicit permission.
-5. For Spring Boot, **Add Spring view…** creates the definition only after confirmation. Spring extraction can build and run code from both revisions and remains opt-in. A graph failure stays on the graph screen with an error; it never switches to a file list.
+- Requires IntelliJ IDEA 2026.3.x and Git. In IDEA, go to **Settings → Plugins → Marketplace** and search for **Projections** by **Toby Jow** once the listing is available. For manual installation, select **Install Plugin from Disk…** and choose the ZIP without extracting it.
+- The same ZIP works on macOS, Windows and Linux (x64 and ARM64). On first use, the plugin downloads the CLI for your OS and CPU from the project's public GitHub releases, verifies its SHA-256, and caches it locally. No GitHub account, API key or AI service is required. Your repository is processed locally.
+- Later opens check for compatible CLI patches. A failed check or download leaves the previously verified CLI usable offline. The IDEA plugin updates separately through Marketplace.
 
-## Build and install
+## Compare two revisions
 
-Install Git, then install the same `projections-idea-<version>.zip` via **Settings → Plugins → Install Plugin from Disk…** on any supported x64 or ARM64 desktop. Open **Projections** in a local Git project.
+1. Open a local Git project, then click **Projections** in IDEA’s tool window bar. **Before** defaults to the preceding entry in the current branch’s Git log and **After** to the latest commit.
+2. Choose a projection on the left. For Java projects, start with **Codebase architecture**. To compare a different range, search the **Before** and **After** pickers by commit message or hash.
+3. In the graph, switch between **Diff**, **Side by side**, **Animated**, and **Swipe**. Use **Changes / All** to include or hide unchanged context. The tool window follows IDEA’s theme and supports English and Simplified Chinese.
 
-On first use, the plugin downloads only the GitHub Next CLI for the host OS and CPU, checks its SHA-256, and caches it under IDEA's system directory. Subsequent opens check the project's official latest release. A stable patch in the supported CLI series is activated only after verification and a local HTML-rendering compatibility check. If offline, rate-limited, or an update fails, the existing verified CLI still works. A newer minor CLI series requires a plugin update. The plugin itself is updated separately through IDEA.
+Java package graphs are based on explicit imports, not runtime calls. Maven graphs compare direct root-POM declarations, not resolved transitive dependencies. Unsupported projection types explain why no graph is available. Spring extraction is opt-in because it can build and run code from both revisions. On Windows, Spring extraction is experimental: upstream CLI 0.7.0 supports `mvnw.cmd`, but does not recognize `gradlew.bat`.
 
-Git is discovered on PATH or in a standard install location. For a custom Git installation, set the IDEA VM option `-Dprojections.git.path=/absolute/path/to/git`; use the path to `git.exe` on Windows. Spring and other runtime extractors still require explicit approval. Windows Spring extraction remains experimental: upstream CLI 0.7.0 expects `mvnw.cmd` and does not recognize the standard `gradlew.bat`.
+## 使用说明
 
-Build with JDK 25. The build itself does not download or package a native CLI.
+**本插件由 Toby Jow 独立开发，并非 GitHub、GitHub Next 或 JetBrains 的官方插件，也未获其背书。** 插件使用 GitHub Next 的 MIT 许可 Projections CLI。
+
+1. 在 IntelliJ IDEA 2026.3.x 打开 **设置 → 插件**，从 Marketplace 安装发布者为 **Toby Jow** 的 **Projections**，或选择**从磁盘安装插件**并选中 ZIP。需要本机安装 Git。macOS、Windows、Linux 共用一个安装包。
+2. 打开本地 Git 项目，在工具窗口栏点击 **Projections**。默认比较最新提交和它的上一个提交，也可按提交说明或哈希搜索。Java 项目可以先选「代码库架构」。
+3. 在图中切换差异、并排、动画或滑动对比。首次使用需联网下载并校验对应平台的 CLI；已缓存的版本可离线使用。不需要 GitHub 登录或 AI API。代码在本地处理。Spring 提取可能构建和运行仓库代码，仅在明确同意后执行。
+
+## Build from source
+
+Build with JDK 25. Use `gradlew.bat` on Windows.
 
 ```sh
-./gradlew buildPlugin verifyPluginStructure verifyDesktopPlatform verifyCliDownload
+./gradlew check buildPlugin verifyPluginStructure
 ```
 
-On Windows, use `gradlew.bat`. Gradle uses IDEA 2026.3.1 by default; pass `-PideaPath=/path/to/IDEA` for a local SDK. The ZIP is in `build/distributions/`. To exercise the real download in addition to fixture tests, pass `-PonlineCliSmoke=true`. The [desktop CI workflow](.github/workflows/desktop.yml) downloads and tests the same ZIP on Windows x64, Linux x64 and macOS Apple Silicon.
-
-Uninstall preview 0.1.0 before upgrading from it. Versions 0.2.0 and later use plugin ID `com.tobyjow.idea.plugin.projections`.
+Gradle uses IDEA 2026.3.1 by default; pass `-PideaPath=/path/to/IDEA` for a local SDK. The ZIP is in `build/distributions/`. Add `-PonlineCliSmoke=true` to exercise the real CLI download. [Desktop CI](.github/workflows/desktop.yml) verifies the shared ZIP on Windows x64, Linux x64 and macOS Apple Silicon.
 
 ## Source layout
 
@@ -37,3 +43,7 @@ Uninstall preview 0.1.0 before upgrading from it. Versions 0.2.0 and later use p
 - `i18n`: resource bundle shared by the UI and comparison messages.
 
 The UI submits comparison requests; the Git and CLI adapters do not depend on the UI.
+
+## License
+
+The IntelliJ IDEA plugin is [MIT-licensed](LICENSE). The upstream CLI remains under its [own MIT notice](src/main/resources/META-INF/LICENSE-projections).
