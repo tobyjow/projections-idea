@@ -42,7 +42,7 @@ public final class ProjectionWorkflow {
     public static History history(Path root, Path directory, ProgressIndicator indicator) throws Exception {
         Path log = directory.resolve("git.log");
         List<Revision> items = GitSources.history(root, log, indicator);
-        boolean javaSources = JavaGraph.hasTrackedSources(root, log, indicator);
+        boolean javaSources = JavaGraph.hasSources(root, !items.isEmpty(), log, indicator);
         boolean mavenSources = Files.isRegularFile(root.resolve("pom.xml")) ||
                 (!items.isEmpty() && GitSources.hasPathHistory(root, "pom.xml", log, indicator));
         return new History(items, javaSources, mavenSources);

@@ -25,6 +25,9 @@ java {
 }
 
 intellijPlatform {
+    publishing {
+        token = providers.environmentVariable("intellijPlatformPublishingToken")
+    }
     pluginConfiguration {
         ideaVersion {
             sinceBuild = "263"
@@ -63,6 +66,7 @@ registerCheck("verifyCliDownload", "cli.CliDownloadTest") {
 }
 registerCheck("verifyCommitSearch", "ui.CommitSearchProperties")
 registerCheck("verifyMavenHistory", "compare.MavenHistoryProperties")
+registerCheck("verifyJavaHistory", "compare.JavaHistoryProperties")
 registerCheck("verifyPreviewCache", "ui.PreviewCacheProperties")
 
 tasks.register<JavaExec>("benchmarkCommitSearch") {

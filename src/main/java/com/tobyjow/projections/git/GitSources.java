@@ -26,10 +26,19 @@ public final class GitSources {
 
     public static void run(Path root, List<String> args, Path output, ProgressIndicator indicator,
                            java.util.Map<String, String> environment, Duration timeout) throws IOException, InterruptedException {
+        ProcessRunner.run(root, command(args), output, indicator, environment, timeout);
+    }
+
+    public static void readBlobs(Path root, Path ids, Path output, ProgressIndicator indicator)
+            throws IOException, InterruptedException {
+        ProcessRunner.runWithInput(root, command(List.of("cat-file", "--batch")), ids, output, indicator);
+    }
+
+    private static List<String> command(List<String> args) throws IOException {
         var command = new java.util.ArrayList<String>(args.size() + 1);
         command.add(DesktopPlatform.current().git().toString());
         command.addAll(args);
-        ProcessRunner.run(root, command, output, indicator, environment, timeout);
+        return command;
     }
 
     public static List<Revision> history(Path root, Path log, ProgressIndicator indicator)
@@ -51,7 +60,14 @@ public final class GitSources {
 
     public static boolean hasPathHistory(Path root, String file, Path log, ProgressIndicator indicator)
             throws IOException, InterruptedException {
-        run(root, List.of("log", "--full-history", "-1", "--format=%H", "--", file), log, indicator);
+        return hasPathHistory(root, List.of(file), log, indicator);
+    }
+
+    public static boolean hasPathHistory(Path root, List<String> paths, Path log, ProgressIndicator indicator)
+            throws IOException, InterruptedException {
+        var args = new java.util.ArrayList<>(List.of("log", "--full-history", "-1", "--format=%H", "--"));
+        args.addAll(paths);
+        run(root, args, log, indicator);
         return Files.size(log) > 0;
     }
 

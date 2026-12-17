@@ -10,6 +10,8 @@
         <p>非官方插件，由 Toby Jow 独立开发。打开本地 Git 项目，在 Projections 工具窗口中比较两个提交的代码结构。</p>
     ]]></description>
     <change-notes><![CDATA[
+        <p>Kept Java package graphs available for historical revisions after the last Java source was deleted. Java comparisons now read committed sources directly, so changes to Git archive rules no longer look like code changes.</p>
+        <p>修复删除最后一个 Java 源文件后无法查看历史投影的问题。Git 归档规则的变更不再被误报为 Java 包变更。</p>
         <p>Replaced deprecated and internal IntelliJ Platform API calls for project trust, localization, and CLI setup. Spring extraction continues to require a trusted project and explicit approval.</p>
     ]]></change-notes>
     <depends>com.intellij.modules.platform</depends>

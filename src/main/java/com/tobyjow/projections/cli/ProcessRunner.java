@@ -26,16 +26,27 @@ public final class ProcessRunner {
 
     public static void run(Path repository, List<String> args, Path log, ProgressIndicator indicator,
                            Map<String, String> env, Duration timeout) throws IOException, InterruptedException {
+        run(repository, args, log, indicator, env, timeout, null);
+    }
+
+    public static void runWithInput(Path repository, List<String> args, Path input, Path log,
+                                    ProgressIndicator indicator) throws IOException, InterruptedException {
+        run(repository, args, log, indicator, Map.of(), Duration.ZERO, input);
+    }
+
+    private static void run(Path repository, List<String> args, Path log, ProgressIndicator indicator,
+                            Map<String, String> env, Duration timeout, Path input) throws IOException, InterruptedException {
         indicator.checkCanceled();
         var builder = new ProcessBuilder(args).directory(repository.toFile())
                 .redirectErrorStream(true).redirectOutput(log.toFile());
+        if (input != null) builder.redirectInput(input.toFile());
         var environment = builder.environment();
         environment.keySet().removeIf(key -> env.keySet().stream().anyMatch(key::equalsIgnoreCase));
         environment.putAll(env);
         environment.keySet().removeIf(key -> key.equalsIgnoreCase("PROJECTIONS_TRUST"));
         var process = builder.start();
         try {
-            process.getOutputStream().close();
+            if (input == null) process.getOutputStream().close();
             long started = System.nanoTime();
             while (!process.waitFor(150, TimeUnit.MILLISECONDS)) {
                 indicator.checkCanceled();
